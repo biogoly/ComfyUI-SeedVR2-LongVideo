@@ -1,0 +1,1411 @@
+{
+  "id": "9a181fd5-548d-491a-b3aa-427d259c460f",
+  "revision": 0,
+  "last_node_id": 125,
+  "last_link_id": 226,
+  "nodes": [
+    {
+      "id": 110,
+      "type": "SeedVR2LongVideoInput",
+      "pos": [
+        25,
+        90
+      ],
+      "size": [
+        340,
+        200
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "source_path",
+          "type": "STRING",
+          "links": [
+            200,
+            215,
+            221
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            212,
+            220,
+            222
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "source_frames",
+          "type": "INT",
+          "links": null,
+          "slot_index": 2
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "links": null,
+          "slot_index": 3
+        },
+        {
+          "name": "frames_per_batch",
+          "type": "INT",
+          "links": [
+            201
+          ],
+          "slot_index": 4
+        },
+        {
+          "name": "overlap_frames",
+          "type": "INT",
+          "links": [
+            205,
+            210
+          ],
+          "slot_index": 5
+        }
+      ],
+      "title": "Choose video and chunk length",
+      "properties": {
+        "Node name for S&R": "SeedVR2LongVideoInput"
+      },
+      "widgets_values": [
+        "",
+        6.0,
+        16
+      ],
+      "color": "#1c3a4c",
+      "bgcolor": "#1a2e3b"
+    },
+    {
+      "id": 111,
+      "type": "VHS_BatchManager",
+      "pos": [
+        25,
+        380
+      ],
+      "size": [
+        340,
+        105
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "frames_per_batch",
+          "type": "INT",
+          "link": 201,
+          "widget": {
+            "name": "frames_per_batch"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "links": [
+            202,
+            204,
+            209,
+            213,
+            223
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Batch size from source FPS",
+      "properties": {
+        "Node name for S&R": "VHS_BatchManager"
+      },
+      "widgets_values": {
+        "frames_per_batch": 145,
+        "count": 1
+      }
+    },
+    {
+      "id": 112,
+      "type": "VHS_LoadVideoPath",
+      "pos": [
+        410,
+        90
+      ],
+      "size": [
+        370,
+        450
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 202,
+          "shape": 7
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "video",
+          "type": "STRING",
+          "link": 200,
+          "widget": {
+            "name": "video"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            203
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "frame_count",
+          "type": "INT",
+          "links": null,
+          "slot_index": 1
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null,
+          "slot_index": 2
+        },
+        {
+          "name": "video_info",
+          "type": "VHS_VIDEOINFO",
+          "links": null,
+          "slot_index": 3
+        }
+      ],
+      "title": "Decode at source FPS",
+      "properties": {
+        "Node name for S&R": "VHS_LoadVideoPath"
+      },
+      "widgets_values": {
+        "video": "",
+        "force_rate": 0,
+        "custom_width": 0,
+        "custom_height": 0,
+        "frame_load_cap": 0,
+        "skip_first_frames": 0,
+        "select_every_nth": 1,
+        "format": "None",
+        "videopreview": {
+          "hidden": false,
+          "paused": true,
+          "params": {
+            "force_rate": 0,
+            "frame_load_cap": 0,
+            "skip_first_frames": 0,
+            "select_every_nth": 1,
+            "force_size": "Disabled"
+          }
+        },
+        "force_size": "Disabled"
+      }
+    },
+    {
+      "id": 113,
+      "type": "SeedVR2H3Window",
+      "pos": [
+        410,
+        665
+      ],
+      "size": [
+        370,
+        145
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 203
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 204
+        },
+        {
+          "name": "source_video",
+          "type": "STRING",
+          "link": 221
+        },
+        {
+          "name": "source_fps",
+          "type": "FLOAT",
+          "link": 222
+        },
+        {
+          "name": "overlap_frames",
+          "type": "INT",
+          "link": 205
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            206
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "valid_frame_count",
+          "type": "INT",
+          "links": [
+            208
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": [
+            219
+          ],
+          "slot_index": 2
+        }
+      ],
+      "title": "Align frames and audio",
+      "properties": {
+        "Node name for S&R": "SeedVR2H3Window"
+      },
+      "widgets_values": [],
+      "color": "#1c3a4c",
+      "bgcolor": "#1a2e3b"
+    },
+    {
+      "id": 121,
+      "type": "UNETLoader",
+      "pos": [
+        860,
+        90
+      ],
+      "size": [
+        450,
+        100
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "unet_name",
+          "name": "unet_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "unet_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "weight_dtype",
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "widget": {
+            "name": "weight_dtype"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            216
+          ]
+        }
+      ],
+      "title": "H3 diffusion model",
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "MiniMax_H3_FL2VA_pruned_int8_convrot.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "MiniMax_H3_FL2VA_pruned_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 122,
+      "type": "VAELoader",
+      "pos": [
+        860,
+        273
+      ],
+      "size": [
+        450,
+        82
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            217
+          ]
+        }
+      ],
+      "title": "H3 video VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_lynnreal_light_vae_int8_convrot.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_lynnreal_light_vae_int8_convrot.safetensors"
+      }
+    },
+    {
+      "id": 123,
+      "type": "VAELoader",
+      "pos": [
+        860,
+        442
+      ],
+      "size": [
+        450,
+        82
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            218
+          ]
+        }
+      ],
+      "title": "H3 audio VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "minimax_h3_audio_vae_fp32.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "minimax_h3_audio_vae_fp32.safetensors"
+      }
+    },
+    {
+      "id": 114,
+      "type": "H3VideoUpsampler",
+      "pos": [
+        1355,
+        90
+      ],
+      "size": [
+        470,
+        615
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 216
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 217
+        },
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 206
+        },
+        {
+          "localized_name": "clip",
+          "name": "clip",
+          "shape": 7,
+          "type": "CLIP",
+          "link": null
+        },
+        {
+          "localized_name": "conditioning",
+          "name": "conditioning",
+          "shape": 7,
+          "type": "CONDITIONING",
+          "link": null
+        },
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "shape": 7,
+          "type": "AUDIO",
+          "link": 219
+        },
+        {
+          "localized_name": "fps",
+          "name": "fps",
+          "shape": 7,
+          "type": "FLOAT",
+          "link": 220
+        },
+        {
+          "localized_name": "audio_vae",
+          "name": "audio_vae",
+          "shape": 7,
+          "type": "VAE",
+          "link": 218
+        },
+        {
+          "localized_name": "upscale_model",
+          "name": "upscale_model",
+          "type": "COMBO",
+          "widget": {
+            "name": "upscale_model"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "megapixels",
+          "name": "megapixels",
+          "type": "FLOAT",
+          "widget": {
+            "name": "megapixels"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "denoise",
+          "name": "denoise",
+          "type": "FLOAT",
+          "widget": {
+            "name": "denoise"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "lora",
+          "name": "lora",
+          "type": "COMBO",
+          "widget": {
+            "name": "lora"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tile_tokens",
+          "name": "tile_tokens",
+          "type": "INT",
+          "widget": {
+            "name": "tile_tokens"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sampler_name",
+          "name": "sampler_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "sampler_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "redraw_seed",
+          "name": "redraw_seed",
+          "type": "INT",
+          "widget": {
+            "name": "redraw_seed"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "attention",
+          "name": "attention",
+          "type": "COMBO",
+          "widget": {
+            "name": "attention"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "chunk_join",
+          "name": "chunk_join",
+          "type": "COMBO",
+          "widget": {
+            "name": "chunk_join"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "chunking",
+          "name": "chunking",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "chunking"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "tiling",
+          "name": "tiling",
+          "type": "BOOLEAN",
+          "widget": {
+            "name": "tiling"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "redraw_start",
+          "name": "redraw_start",
+          "type": "FLOAT",
+          "widget": {
+            "name": "redraw_start"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "redraw_steps",
+          "name": "redraw_steps",
+          "type": "COMBO",
+          "widget": {
+            "name": "redraw_steps"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "method",
+          "name": "method",
+          "type": "COMBO",
+          "widget": {
+            "name": "method"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "sharpness",
+          "name": "sharpness",
+          "type": "INT",
+          "widget": {
+            "name": "sharpness"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "face_pass",
+          "name": "face_pass",
+          "type": "COMBO",
+          "widget": {
+            "name": "face_pass"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            207
+          ]
+        },
+        {
+          "localized_name": "audio",
+          "name": "audio",
+          "type": "AUDIO",
+          "slot_index": 1,
+          "links": null
+        },
+        {
+          "localized_name": "report",
+          "name": "report",
+          "type": "STRING",
+          "slot_index": 2,
+          "links": null
+        }
+      ],
+      "title": "H3 upsampler  /  Regen2K",
+      "properties": {
+        "Node name for S&R": "H3VideoUpsampler"
+      },
+      "widgets_values": [
+        "minimax_h3_latent_upscaler_3d_fp16_V2.safetensors",
+        2,
+        0.8,
+        "MMH3\\open_h3_regenerate_2k_r256pp_bf16.safetensors",
+        0,
+        "euler",
+        42,
+        "sparse",
+        "stepped",
+        true,
+        true,
+        0.6,
+        "3 (recipe)",
+        "regen2k",
+        1,
+        "auto"
+      ],
+      "widgets_values_named": {
+        "upscale_model": "minimax_h3_latent_upscaler_3d_fp16_V2.safetensors",
+        "megapixels": 2,
+        "denoise": 0.8,
+        "lora": "MMH3\\open_h3_regenerate_2k_r256pp_bf16.safetensors",
+        "tile_tokens": 0,
+        "sampler_name": "euler",
+        "redraw_seed": 42,
+        "attention": "sparse",
+        "chunk_join": "stepped",
+        "chunking": true,
+        "tiling": true,
+        "redraw_start": 0.6,
+        "redraw_steps": "3 (recipe)",
+        "method": "regen2k",
+        "sharpness": 1,
+        "face_pass": "auto"
+      },
+      "color": "#1a4342",
+      "bgcolor": "#193330"
+    },
+    {
+      "id": 115,
+      "type": "SeedVR2BatchOverlapOut",
+      "pos": [
+        1905,
+        90
+      ],
+      "size": [
+        380,
+        200
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 207
+        },
+        {
+          "name": "valid_frame_count",
+          "type": "INT",
+          "link": 208,
+          "widget": {
+            "name": "valid_frame_count"
+          }
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 209
+        },
+        {
+          "name": "overlap_frames",
+          "type": "INT",
+          "link": 210,
+          "widget": {
+            "name": "overlap_frames"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames_to_write",
+          "type": "IMAGE",
+          "links": [
+            211
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Join restored frames",
+      "properties": {
+        "Node name for S&R": "SeedVR2BatchOverlapOut"
+      },
+      "widgets_values": [
+        1,
+        16,
+        "blend"
+      ]
+    },
+    {
+      "id": 119,
+      "type": "FrameInterpolationModelLoader",
+      "pos": [
+        1905,
+        385
+      ],
+      "size": [
+        380,
+        95
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model_name",
+          "name": "model_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "INTERP_MODEL",
+          "name": "INTERP_MODEL",
+          "type": "INTERP_MODEL",
+          "slot_index": 0,
+          "links": [
+            224
+          ]
+        }
+      ],
+      "title": "RIFE 4.26",
+      "properties": {
+        "Node name for S&R": "FrameInterpolationModelLoader",
+        "cnr_id": "comfy-core",
+        "models": [
+          {
+            "name": "rife_v4.26.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/main/frame_interpolation/rife_v4.26.safetensors",
+            "directory": "frame_interpolation"
+          }
+        ]
+      },
+      "widgets_values": [
+        "rife_v4.26.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "rife_v4.26.safetensors"
+      }
+    },
+    {
+      "id": 120,
+      "type": "SeedVR2StreamFPS",
+      "pos": [
+        1905,
+        590
+      ],
+      "size": [
+        380,
+        195
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 211
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 223
+        },
+        {
+          "name": "source_fps",
+          "type": "FLOAT",
+          "link": 212
+        },
+        {
+          "name": "interp_model",
+          "type": "INTERP_MODEL",
+          "link": 224,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            225
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            226
+          ],
+          "slot_index": 1
+        }
+      ],
+      "title": "Set frame rate multiplier",
+      "properties": {
+        "Node name for S&R": "SeedVR2StreamFPS"
+      },
+      "widgets_values": [
+        2,
+        0.35
+      ],
+      "color": "#433355",
+      "bgcolor": "#30263b"
+    },
+    {
+      "id": 116,
+      "type": "VHS_VideoCombine",
+      "pos": [
+        2365,
+        90
+      ],
+      "size": [
+        365,
+        570
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 225
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 213,
+          "shape": 7
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "frame_rate",
+          "type": "FLOAT",
+          "link": 226,
+          "widget": {
+            "name": "frame_rate"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Filenames",
+          "type": "VHS_FILENAMES",
+          "links": [
+            214
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Stream H.264  /  10-bit  /  CRF 12",
+      "properties": {
+        "Node name for S&R": "VHS_VideoCombine"
+      },
+      "widgets_values": {
+        "frame_rate": 48,
+        "loop_count": 0,
+        "filename_prefix": "LongVideo_H3_stream",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p10le",
+        "crf": 12,
+        "save_metadata": false,
+        "pingpong": false,
+        "save_output": false,
+        "videopreview": {
+          "hidden": false,
+          "paused": true,
+          "params": {
+            "format": "video/h264-mp4",
+            "frame_rate": 48,
+            "type": "temp"
+          }
+        },
+        "trim_to_audio": false
+      }
+    },
+    {
+      "id": 117,
+      "type": "SeedVR2RemuxOriginalAudio",
+      "pos": [
+        2775,
+        90
+      ],
+      "size": [
+        385,
+        265
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "processed_video",
+          "type": "VHS_FILENAMES",
+          "link": 214
+        },
+        {
+          "name": "source_video",
+          "type": "STRING",
+          "link": 215,
+          "widget": {
+            "name": "source_video"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "final_video",
+          "type": "STRING",
+          "links": null,
+          "slot_index": 0
+        }
+      ],
+      "title": "Restore original audio",
+      "properties": {
+        "Node name for S&R": "SeedVR2RemuxOriginalAudio"
+      },
+      "widgets_values": [
+        "",
+        "video/LongVideo_H3",
+        "mkv",
+        "copy",
+        true
+      ],
+      "color": "#4a3724",
+      "bgcolor": "#362b22"
+    },
+    {
+      "id": 118,
+      "type": "MarkdownNote",
+      "pos": [
+        25,
+        585
+      ],
+      "size": [
+        340,
+        225
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Choose a source video\nUse the upload button or pick a file from ComfyUI/input. Start with constant frame rate footage.\n\nFor lower memory use, reduce **chunk_seconds** from 6. Keep the decoder at source FPS with no skips or frame cap so the audio matches."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    },
+    {
+      "id": 124,
+      "type": "MarkdownNote",
+      "pos": [
+        860,
+        610
+      ],
+      "size": [
+        450,
+        200
+      ],
+      "flags": {},
+      "order": 14,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "H3 settings",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Optional H3 workflow\nRequires **ComfyUI-H3-Video-Upsampler** and the H3 weights. Select your Regen2K LoRA if its folder differs.\n\n**2 megapixels** targets about 1080p. The face pass can redraw small faces. Set **face_pass** to **off** to skip it."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    },
+    {
+      "id": 125,
+      "type": "MarkdownNote",
+      "pos": [
+        2775,
+        465
+      ],
+      "size": [
+        385,
+        265
+      ],
+      "flags": {},
+      "order": 15,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Motion and delivery",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Choose the output rate\nSet **multiplier** to **2** for double FPS or **1** for the source rate. RIFE runs after the overlap is joined.\n\nThe audio window guides the H3 redraw. At the end, the remux node copies the original soundtrack into the finished file under **output/video**."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    }
+  ],
+  "links": [
+    [
+      200,
+      110,
+      0,
+      112,
+      2,
+      "STRING"
+    ],
+    [
+      201,
+      110,
+      4,
+      111,
+      0,
+      "INT"
+    ],
+    [
+      202,
+      111,
+      0,
+      112,
+      0,
+      "VHS_BatchManager"
+    ],
+    [
+      203,
+      112,
+      0,
+      113,
+      0,
+      "IMAGE"
+    ],
+    [
+      204,
+      111,
+      0,
+      113,
+      1,
+      "VHS_BatchManager"
+    ],
+    [
+      205,
+      110,
+      5,
+      113,
+      4,
+      "INT"
+    ],
+    [
+      206,
+      113,
+      0,
+      114,
+      2,
+      "IMAGE"
+    ],
+    [
+      207,
+      114,
+      0,
+      115,
+      0,
+      "IMAGE"
+    ],
+    [
+      208,
+      113,
+      1,
+      115,
+      1,
+      "INT"
+    ],
+    [
+      209,
+      111,
+      0,
+      115,
+      2,
+      "VHS_BatchManager"
+    ],
+    [
+      210,
+      110,
+      5,
+      115,
+      3,
+      "INT"
+    ],
+    [
+      211,
+      115,
+      0,
+      120,
+      0,
+      "IMAGE"
+    ],
+    [
+      212,
+      110,
+      1,
+      120,
+      2,
+      "FLOAT"
+    ],
+    [
+      213,
+      111,
+      0,
+      116,
+      2,
+      "VHS_BatchManager"
+    ],
+    [
+      214,
+      116,
+      0,
+      117,
+      0,
+      "VHS_FILENAMES"
+    ],
+    [
+      215,
+      110,
+      0,
+      117,
+      1,
+      "STRING"
+    ],
+    [
+      216,
+      121,
+      0,
+      114,
+      0,
+      "MODEL"
+    ],
+    [
+      217,
+      122,
+      0,
+      114,
+      1,
+      "VAE"
+    ],
+    [
+      218,
+      123,
+      0,
+      114,
+      7,
+      "VAE"
+    ],
+    [
+      219,
+      113,
+      2,
+      114,
+      5,
+      "AUDIO"
+    ],
+    [
+      220,
+      110,
+      1,
+      114,
+      6,
+      "FLOAT"
+    ],
+    [
+      221,
+      110,
+      0,
+      113,
+      2,
+      "STRING"
+    ],
+    [
+      222,
+      110,
+      1,
+      113,
+      3,
+      "FLOAT"
+    ],
+    [
+      223,
+      111,
+      0,
+      120,
+      1,
+      "VHS_BatchManager"
+    ],
+    [
+      224,
+      119,
+      0,
+      120,
+      3,
+      "INTERP_MODEL"
+    ],
+    [
+      225,
+      120,
+      0,
+      116,
+      0,
+      "IMAGE"
+    ],
+    [
+      226,
+      120,
+      1,
+      116,
+      4,
+      "FLOAT"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01    Source and timing",
+      "bounding": [
+        0,
+        0,
+        805,
+        850
+      ],
+      "color": "#477c98",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02    H3 restoration",
+      "bounding": [
+        835,
+        0,
+        1015,
+        850
+      ],
+      "color": "#337c77",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03    Motion",
+      "bounding": [
+        1880,
+        0,
+        430,
+        850
+      ],
+      "color": "#8268a7",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "04    Video and audio",
+      "bounding": [
+        2340,
+        0,
+        845,
+        850
+      ],
+      "color": "#a57944",
+      "font_size": 24,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "VHS_MetadataImage": false,
+    "ds": {
+      "scale": 0.46,
+      "offset": [
+        75,
+        85
+      ]
+    }
+  },
+  "version": 0.4
+}

@@ -1,11 +1,17 @@
-import os
+import json
 import math
 import shutil
 import subprocess
+from functools import lru_cache
+from fractions import Fraction
 from pathlib import Path
 
 import torch
 import folder_paths
+
+from .h3_window import SeedVR2H3Window
+from .interpolation import SeedVR2StreamFPS
+from .restore import SeedVR2LongVideoRestore
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpg", ".mpeg"}
 
@@ -36,11 +42,13 @@ def _probe_video(path):
     try:
         import cv2
         cap = cv2.VideoCapture(str(path))
-        if not cap.isOpened():
-            raise RuntimeError(f"Could not open video: {path}")
-        fps = float(cap.get(cv2.CAP_PROP_FPS))
-        frames = int(round(cap.get(cv2.CAP_PROP_FRAME_COUNT)))
-        cap.release()
+        try:
+            if not cap.isOpened():
+                raise RuntimeError(f"Could not open video: {path}")
+            fps = float(cap.get(cv2.CAP_PROP_FPS))
+            frames = max(0, int(round(cap.get(cv2.CAP_PROP_FRAME_COUNT))))
+        finally:
+            cap.release()
         if not math.isfinite(fps) or fps <= 0:
             raise RuntimeError("Video FPS could not be determined")
         duration = frames / fps if frames > 0 else 0.0
@@ -52,23 +60,34 @@ def _probe_video(path):
             raise RuntimeError(f"Video probe failed via OpenCV ({cv_err}) and ffprobe is unavailable")
         cmd = [
             ffprobe, "-v", "error", "-select_streams", "v:0",
-            "-show_entries", "stream=avg_frame_rate,nb_frames,duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", str(path)
+            "-show_entries", "stream=avg_frame_rate,r_frame_rate,nb_frames,duration",
+            "-of", "json", str(path)
         ]
-        out = subprocess.check_output(cmd, text=True, stderr=subprocess.STDOUT).strip().splitlines()
-        if len(out) < 3:
-            raise RuntimeError(f"ffprobe returned incomplete metadata for {path}")
-        rate = out[0].strip()
-        if "/" in rate:
-            a, b = rate.split("/", 1)
-            fps = float(a) / float(b)
+        streams = json.loads(subprocess.check_output(cmd)).get("streams", [])
+        if not streams:
+            raise RuntimeError(f"No video stream in {path}")
+        stream = streams[0]
+        for field in ("avg_frame_rate", "r_frame_rate"):
+            try:
+                fps = float(Fraction(stream.get(field, "0")))
+            except (ValueError, ZeroDivisionError):
+                continue
+            if math.isfinite(fps) and fps > 0:
+                break
         else:
-            fps = float(rate)
-        frames = int(out[1]) if out[1].strip().isdigit() else 0
-        duration = float(out[2]) if out[2].strip() not in ("N/A", "") else (frames / fps if frames else 0.0)
+            raise RuntimeError(f"Cannot determine frame rate of {path}")
+        count = str(stream.get("nb_frames", ""))
+        frames = int(count) if count.isdigit() else 0
+        seconds = stream.get("duration")
+        duration = float(seconds) if seconds and seconds != "N/A" else frames / fps
         if frames <= 0 and duration > 0:
             frames = int(round(duration * fps))
         return fps, frames, duration
+
+
+@lru_cache(maxsize=16)
+def _cached_probe(path, mtime_ns, size):
+    return _probe_video(path)
 
 
 def _batch_requeue_index(meta_batch, prompt):
@@ -109,9 +128,10 @@ class SeedVR2LongVideoInput:
 
     def probe(self, video, chunk_seconds, overlap_frames):
         path = _resolve_input_video(video)
-        if not path.exists():
+        if not path.is_file():
             raise FileNotFoundError(f"Input video not found: {path}")
-        fps, total_frames, duration = _probe_video(path)
+        stat = path.stat()
+        fps, total_frames, duration = _cached_probe(path, stat.st_mtime_ns, stat.st_size)
 
         # Choose the nearest SeedVR2-friendly 4n+1 frame count to the requested duration.
         # This keeps chunk_seconds intuitive while preserving SeedVR2's temporal shape.
@@ -129,16 +149,17 @@ class SeedVR2LongVideoInput:
             f"[SeedVR2 Long Video] {path.name}: {fps:.6g} fps, {total_frames} frames, "
             f"{duration:.3f}s | MetaBatch={frames_per_batch} new frames, overlap={overlap_frames}"
         )
-        return (str(path), fps, total_frames, duration, frames_per_batch, overlap_frames)
+        return {
+            "ui": {"fps": [fps], "frames_per_batch": [frames_per_batch],
+                   "actual_chunk_seconds": [frames_per_batch / fps]},
+            "result": (str(path), fps, total_frames, duration, frames_per_batch, overlap_frames),
+        }
 
     @classmethod
     def IS_CHANGED(cls, video, chunk_seconds, overlap_frames):
-        try:
-            p = _resolve_input_video(video)
-            s = p.stat()
-            return f"{p}:{s.st_mtime_ns}:{s.st_size}:{chunk_seconds}:{overlap_frames}"
-        except Exception:
-            return float("nan")
+        # A cached first batch can point at a manager that has already reached EOF.
+        # Refresh the stream even if a second run changes only downstream settings.
+        return float("nan")
 
 
 class SeedVR2BatchOverlapIn:
@@ -180,7 +201,9 @@ class SeedVR2BatchOverlapIn:
         if requeue == 0:
             state.pop(key, None)
 
-        carry = state.get(key)
+        carry = state.pop(key, None)
+        if requeue and k and carry is None:
+            raise RuntimeError("Source overlap lost between batches. Restart the video queue.")
         current = images
         if carry is not None and k > 0:
             carry = carry.to(device=current.device, dtype=current.dtype)
@@ -193,11 +216,12 @@ class SeedVR2BatchOverlapIn:
             raise RuntimeError("SeedVR2 overlap node received an empty image batch")
 
         # Store only unpadded current source frames for the next pass.
-        if k > 0:
-            take = min(k, int(current.shape[0]))
-            state[key] = current[-take:].detach().cpu().clone()
+        if k > 0 and not getattr(meta_batch, "has_closed_inputs", False):
+            if k >= len(current):
+                raise ValueError("Overlap must be shorter than the number of new frames per batch.")
+            state[key] = current[-k:].detach().to("cpu", copy=True)
         else:
-            state[key] = None
+            state.pop(key, None)
 
         # SeedVR2's temporal VAE is happiest with 4n+1 pixel frames. Regular batches
         # already satisfy this (and +8 overlap preserves it); pad only irregular tails.
@@ -206,19 +230,13 @@ class SeedVR2BatchOverlapIn:
             tail = combined[-1:].expand(pad, *combined.shape[1:])
             combined = torch.cat((combined, tail), dim=0)
 
-        # No future invocation needs the carry after the loader has hit EOF.
-        if getattr(meta_batch, "has_closed_inputs", False):
-            state[key] = None
-
         return (combined, valid_count)
 
 
 class SeedVR2BatchOverlapOut:
     """
-    For non-final batches, withhold the last K processed frames. They are regenerated
-    on the next pass after the matching source frames are prepended, so the version
-    written to disk has temporal context from the following batch. On the final pass,
-    emit everything real and remove any internal 4n+1 padding.
+    Withhold K timestamps until they have future context. Blend both restorations
+    of those timestamps or use the second pass, then discard any model padding.
     """
 
     @classmethod
@@ -229,7 +247,12 @@ class SeedVR2BatchOverlapOut:
                 "valid_frame_count": ("INT", {"default": 1, "min": 1, "max": 1_000_000}),
                 "meta_batch": ("VHS_BatchManager",),
                 "overlap_frames": ("INT", {"default": 8, "min": 0, "max": 128, "step": 4}),
-            }
+            },
+            "optional": {
+                "join_mode": (["replace", "blend"], {"default": "replace",
+                    "tooltip": "Blend two restorations of each shared frame. Replace preserves the v1.4 join."}),
+            },
+            "hidden": {"unique_id": "UNIQUE_ID", "prompt": "PROMPT"},
         }
 
     RETURN_TYPES = ("IMAGE",)
@@ -237,19 +260,33 @@ class SeedVR2BatchOverlapOut:
     FUNCTION = "apply"
     CATEGORY = "SeedVR2/Long Video"
 
-    def apply(self, images, valid_frame_count, meta_batch, overlap_frames):
-        valid_count = min(int(valid_frame_count), int(images.shape[0]))
+    def apply(self, images, valid_frame_count, meta_batch, overlap_frames,
+              join_mode="replace", unique_id=None, prompt=None):
+        valid_count = int(valid_frame_count)
+        if not 0 < valid_count <= len(images):
+            raise ValueError(f"Expected {valid_count} restored frames but received {len(images)}.")
         real = images[:valid_count]
         k = max(0, int(overlap_frames))
         final = bool(getattr(meta_batch, "has_closed_inputs", False))
-
-        if final or k == 0:
-            return (real,)
-
-        if real.shape[0] <= k:
-            # Should not occur with the Input node's overlap clamp, but never emit zero frames.
-            return (real[:1],)
-        return (real[:-k],)
+        if not final and k >= valid_count:
+            raise ValueError("Overlap leaves no frames for Video Combine. Reduce overlap_frames.")
+        state = vars(meta_batch).setdefault("_seedvr2_restored", {})
+        key = str(unique_id)
+        previous = state.pop(key, None)
+        emitted = real if final or not k else real[:-k]
+        if k and join_mode == "blend":
+            if _batch_requeue_index(meta_batch, prompt):
+                if previous is None or previous.shape != emitted[:k].shape:
+                    raise RuntimeError("Missing or mismatched overlap. Restart the video queue.")
+                # Same timestamps, different model contexts. Keep the more reliable
+                # shoulders, easing between the two predictions in the middle.
+                t = torch.linspace(0, 1, k, device=real.device)
+                weight = 0.5 - 0.5 * torch.cos(torch.pi * (2 * t - 0.5).clamp(0, 1))
+                head = torch.lerp(previous.to(real), emitted[:k], weight.to(real).view(k, 1, 1, 1))
+                emitted = torch.cat((head, emitted[k:]))
+            if not final:
+                state[key] = real[-k:].detach().to("cpu", copy=True)
+        return (emitted,)
 
 
 class SeedVR2RemuxOriginalAudio:
@@ -288,9 +325,11 @@ class SeedVR2RemuxOriginalAudio:
 
     @staticmethod
     def _next_output(prefix, ext):
-        output_root = Path(folder_paths.get_output_directory())
+        output_root = Path(folder_paths.get_output_directory()).resolve()
         rel = Path(prefix)
-        folder = output_root / rel.parent
+        folder = (output_root / rel.parent).resolve()
+        if not folder.is_relative_to(output_root):
+            raise ValueError("filename_prefix must be inside the ComfyUI output directory.")
         folder.mkdir(parents=True, exist_ok=True)
         stem = rel.name or "Upscaled_seedVR2_final"
         candidate = folder / f"{stem}.{ext}"
@@ -306,9 +345,9 @@ class SeedVR2RemuxOriginalAudio:
     def remux(self, processed_video, source_video, filename_prefix, container, audio_mode, delete_intermediate):
         # During MetaBatch's unfinished requeues VHS intentionally returns an empty file list.
         try:
-            _, files = processed_video
-        except Exception:
-            files = []
+            saved, files = processed_video
+        except (TypeError, ValueError):
+            return ("",)
         files = list(files or [])
         if not files:
             return ("",)
@@ -322,8 +361,6 @@ class SeedVR2RemuxOriginalAudio:
             raise FileNotFoundError(f"Original source video not found for audio remux: {source}")
 
         ext = video_in.suffix.lstrip(".").lower() if container == "same" else container
-        if ext == "mov" and container == "same":
-            ext = "mov"
         out = self._next_output(filename_prefix, ext)
         ffmpeg = self._ffmpeg()
 
@@ -353,21 +390,32 @@ class SeedVR2RemuxOriginalAudio:
                 err = e.stderr.decode(errors="replace") if e.stderr else str(e)
                 raise RuntimeError(f"Audio remux failed: {err}")
 
-        if delete_intermediate:
+        if delete_intermediate and not saved:
+            temp = Path(folder_paths.get_temp_directory()).resolve()
             for f in files:
                 p = Path(f)
                 try:
-                    # VHS output is intentionally temp in the supplied workflow.
-                    if p.exists() and p.resolve() != out.resolve():
+                    resolved = p.resolve()
+                    if (p.is_file() and resolved.is_relative_to(temp)
+                            and resolved not in (source.resolve(), out.resolve())):
                         p.unlink()
-                except Exception:
-                    pass
+                except OSError as err:
+                    print(f"[SeedVR2 Long Video] Could not remove temporary file {p}: {err}")
 
         print(f"[SeedVR2 Long Video] Final muxed video: {out}")
-        return (str(out),)
+        # ComfyUI history must point at the finished asset, even when the
+        # temporary VHS video has already been removed.
+        root = Path(folder_paths.get_output_directory()).resolve()
+        subfolder = out.parent.relative_to(root)
+        entry = {"filename": out.name, "type": "output",
+                 "subfolder": subfolder.as_posix() if subfolder.parts else ""}
+        return {"ui": {"images": [entry], "animated": (True,)}, "result": (str(out),)}
 
 
 NODE_CLASS_MAPPINGS = {
+    "SeedVR2H3Window": SeedVR2H3Window,
+    "SeedVR2StreamFPS": SeedVR2StreamFPS,
+    "SeedVR2LongVideoRestore": SeedVR2LongVideoRestore,
     "SeedVR2LongVideoInput": SeedVR2LongVideoInput,
     "SeedVR2BatchOverlapIn": SeedVR2BatchOverlapIn,
     "SeedVR2BatchOverlapOut": SeedVR2BatchOverlapOut,
@@ -375,6 +423,9 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "SeedVR2H3Window": "Long Video · H3 Frames and Audio",
+    "SeedVR2StreamFPS": "Long Video · Frame Rate (RIFE)",
+    "SeedVR2LongVideoRestore": "Long Video · SeedVR2 Restoration",
     "SeedVR2LongVideoInput": "SeedVR2 Long Video Input / Chunk Control",
     "SeedVR2BatchOverlapIn": "SeedVR2 MetaBatch Context Overlap (In)",
     "SeedVR2BatchOverlapOut": "SeedVR2 MetaBatch Context Overlap (Out)",
