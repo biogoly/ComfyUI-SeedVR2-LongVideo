@@ -62,16 +62,30 @@ def _finish(restored, images, reference, output, source_mix, source_detail):
     return restored
 
 
-def _sample(model, latent, seed, split_latent):
+def _auto_limit(latent, frames):
+    """Ask native auto about a window of this length, using only its shape."""
+    from comfy_extras.nodes_seedvr import SeedVR2TemporalChunk
+
+    shape = list(latent["samples"].shape)
+    shape[2] = (frames - 1) // 4 + 1
+    probe = {"samples": torch.empty(shape, device="meta")}
+    chunks, _ = SeedVR2TemporalChunk.execute(probe, 2, {"chunking_mode": "auto"}).result
+    return 4 * (chunks[0]["samples"].shape[2] - 1) + 1
+
+
+def _sample(model, latent, seed, split_latent, chunk_limit=None):
     from nodes import KSampler
     from comfy_extras.nodes_seedvr import (
         SeedVR2Conditioning, SeedVR2TemporalChunk, SeedVR2TemporalMerge,
     )
 
     if split_latent:
-        chunks, overlap = SeedVR2TemporalChunk.execute(
-            latent, 2, {"chunking_mode": "auto"}
-        ).result
+        mode = {"chunking_mode": "auto"}
+        if chunk_limit is not None:
+            limit = chunk_limit(latent)
+            if limit is not None:
+                mode = {"chunking_mode": "manual", "frames_per_chunk": limit}
+        chunks, overlap = SeedVR2TemporalChunk.execute(latent, 2, mode).result
     else:
         chunks, overlap = [latent], 0
 
@@ -114,7 +128,8 @@ class SeedVR2LongVideoRestore:
     CATEGORY = "SeedVR2/Long Video"
 
     def restore(self, model, vae, images, scale, max_megapixels, processing_scale,
-                source_mix, source_detail, color_correction, tile_size, split_latent, seed):
+                source_mix, source_detail, color_correction, tile_size, split_latent, seed,
+                chunk_limit=None):
         from nodes import VAEEncodeTiled, VAEDecodeTiled
         from comfy_extras.nodes_seedvr import SeedVR2PostProcessing, SeedVR2Preprocess
 
@@ -133,7 +148,7 @@ class SeedVR2LongVideoRestore:
         padded = SeedVR2Preprocess.execute(reference)[0]
         latent = VAEEncodeTiled().encode(vae, padded, tile_size, 64)[0]
         del padded
-        sampled = _sample(model, latent, seed, split_latent)
+        sampled = _sample(model, latent, seed, split_latent, chunk_limit)
         del latent
         decoded = VAEDecodeTiled().decode(vae, sampled, tile_size, 64)[0]
         del sampled

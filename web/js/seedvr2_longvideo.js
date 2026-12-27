@@ -70,15 +70,17 @@ app.registerExtension({
     name: "SeedVR2.LongVideo.Upload",
 
     async beforeRegisterNodeDef(nodeType, nodeData) {
-        if (nodeData.name !== "SeedVR2LongVideoInput") return;
+        if (!["SeedVR2LongVideoInput", "SeedVR2GPUPlan"].includes(nodeData.name)) return;
 
         const onExecuted = nodeType.prototype.onExecuted;
         nodeType.prototype.onExecuted = function (message) {
             const result = onExecuted?.apply(this, arguments);
             const frames = firstUiValue(message, "frames_per_batch");
+            syncBatchManagerDisplay(this, frames);
+            if (nodeData.name === "SeedVR2GPUPlan") return result;
+
             const fps = firstUiValue(message, "fps");
             const actualSeconds = firstUiValue(message, "actual_chunk_seconds");
-            syncBatchManagerDisplay(this, frames);
 
             const chunkWidget = this.widgets?.find((w) => w.name === "chunk_seconds");
             if (chunkWidget && Number.isFinite(Number(frames)) && Number.isFinite(Number(fps))) {
@@ -88,6 +90,7 @@ app.registerExtension({
             return result;
         };
 
+        if (nodeData.name === "SeedVR2GPUPlan") return;
         const onNodeCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = onNodeCreated?.apply(this, arguments);

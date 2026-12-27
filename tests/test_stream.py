@@ -164,11 +164,16 @@ class StreamingTests(unittest.TestCase):
                     node._next_output("../outside", "mkv")
 
     def test_workflow_links(self):
-        for filename in (ROOT / "workflows").glob("*v2.0.json"):
+        for filename in (ROOT / "workflows").glob("*v2.*.json"):
             g = json.loads(filename.read_text(encoding="utf-8"))
             by_id = {node["id"]: node for node in g["nodes"]}
             self.assertEqual(len(by_id), len(g["nodes"]))
-            self.assertEqual(len({link[0] for link in g["links"]}), len(g["links"]))
+            ids = [link[0] for link in g["links"]]
+            self.assertEqual(len(set(ids)), len(ids))
+            self.assertCountEqual(ids, [pin["link"] for n in g["nodes"]
+                                        for pin in n["inputs"] if pin.get("link") is not None])
+            self.assertCountEqual(ids, [lid for n in g["nodes"] for pin in n["outputs"]
+                                        for lid in pin.get("links") or []])
             for lid, src, a, dst, b, kind in g["links"]:
                 origin, target = by_id[src]["outputs"][a], by_id[dst]["inputs"][b]
                 self.assertIn(lid, origin["links"])
@@ -181,3 +186,59 @@ class StreamingTests(unittest.TestCase):
             self.assertEqual(incoming["images"], ("SeedVR2StreamFPS", 0))
             self.assertEqual(incoming["frame_rate"], ("SeedVR2StreamFPS", 1))
             self.assertEqual(incoming["meta_batch"], ("VHS_BatchManager", 0))
+
+    def test_v21_workflow_preserves_settings_and_routes_windows(self):
+        def load(version):
+            path = ROOT / "workflows" / f"SeedVR2_LongVideo_RIFE_v{version}.json"
+            graph = json.loads(path.read_text(encoding="utf-8"))
+            return {node["id"]: node for node in graph["nodes"]}, graph["links"]
+
+        old, _ = load("2.0")
+        current, links = load("2.1")
+        self.assertEqual(set(current), (set(old) - {113, 115}) | {123})
+        for uid, node in current.items():
+            if uid in (114, 123) or node["type"] == "MarkdownNote":
+                continue
+            with self.subTest(node=uid):
+                for field in ("type", "widgets_values", "widgets_values_named"):
+                    self.assertEqual(node.get(field), old[uid].get(field))
+
+        # Verify both positional and named widget formats against the real node
+        # schemas so a newly inserted control cannot silently shift saved values.
+        def check_node(uid, name, sockets, widgets):
+            node = current[uid]
+            self.assertEqual(node["type"], name)
+            cls = package.NODE_CLASS_MAPPINGS[name]
+            required = cls.INPUT_TYPES()["required"]
+            self.assertEqual(list(required), list(sockets) + list(widgets))
+            self.assertEqual([pin["name"] for pin in node["inputs"]], list(sockets))
+            self.assertEqual([pin["type"] for pin in node["inputs"]],
+                             [required[key][0] for key in sockets])
+            self.assertEqual(tuple(pin["type"] for pin in node["outputs"]), cls.RETURN_TYPES)
+            self.assertEqual(node["widgets_values"], list(widgets.values()))
+            self.assertEqual(node["widgets_values_named"], widgets)
+            incoming = {node["inputs"][b]["name"]: (src, a)
+                        for _, src, a, dst, b, _ in links if dst == uid}
+            self.assertEqual(incoming, sockets)
+
+        check_node(123, "SeedVR2GPUPlan", {
+            "window_frames": (110, 4), "overlap_frames": (110, 5),
+        }, {"dual_gpu": False})
+        self.assertIs(current[123]["widgets_values"][0], False)
+        plan = package.NODE_CLASS_MAPPINGS["SeedVR2GPUPlan"].INPUT_TYPES()["required"]
+        self.assertIs(plan["dual_gpu"][1]["default"], False)
+        for key in ("window_frames", "overlap_frames"):
+            self.assertTrue(plan[key][1]["forceInput"])
+        check_node(114, "SeedVR2WindowRestore", {
+            "model": (121, 0), "vae": (122, 0), "images": (112, 0),
+            "meta_batch": (111, 0), "plan": (123, 1),
+        }, {**old[114]["widgets_values_named"], "join_mode": "blend"})
+        self.assertEqual(current[114]["widgets_values"], old[114]["widgets_values"] + ["blend"])
+        sources = {(dst, current[dst]["inputs"][b]["name"]): (src, a)
+                   for _, src, a, dst, b, _ in links}
+        self.assertEqual(sources[111, "frames_per_batch"], (123, 0))
+        self.assertEqual(sources[112, "meta_batch"], (111, 0))
+        self.assertEqual(sources[120, "images"], (114, 0))
+        self.assertEqual(sources[120, "meta_batch"], (111, 0))
+        self.assertEqual(sources[120, "source_fps"], (110, 1))
+        self.assertEqual(sources[120, "interp_model"], (119, 0))

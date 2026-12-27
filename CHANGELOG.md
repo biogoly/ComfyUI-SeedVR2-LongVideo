@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.1
+
+- Added an optional dual-GPU SeedVR2 workflow. Two NVIDIA GPUs can restore consecutive windows concurrently with the original overlap, seed and quality settings.
+- Added automatic single-GPU fallback for unsupported configurations and worker failures. The primary finishes pending work in source order.
+- Preserved the v2.0 and v1.4 workflows. Updated the VHS batch display and added tests for paired windows, failures, cancellation and workflow wiring.
+
 ## v2.0
 
 - Added a SeedVR2 workflow with independent working and delivery sizes, a source blend, fine contrast recovery and automatic latent splitting.

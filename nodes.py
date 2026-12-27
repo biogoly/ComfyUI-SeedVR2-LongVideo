@@ -12,6 +12,7 @@ import folder_paths
 from .h3_window import SeedVR2H3Window
 from .interpolation import SeedVR2StreamFPS
 from .restore import SeedVR2LongVideoRestore
+from .parallel import SeedVR2GPUPlan, SeedVR2WindowRestore
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpg", ".mpeg"}
 
@@ -147,7 +148,7 @@ class SeedVR2LongVideoInput:
 
         print(
             f"[SeedVR2 Long Video] {path.name}: {fps:.6g} fps, {total_frames} frames, "
-            f"{duration:.3f}s | MetaBatch={frames_per_batch} new frames, overlap={overlap_frames}"
+            f"{duration:.3f}s | window={frames_per_batch} new frames, overlap={overlap_frames}"
         )
         return {
             "ui": {"fps": [fps], "frames_per_batch": [frames_per_batch],
@@ -189,8 +190,13 @@ class SeedVR2BatchOverlapIn:
     CATEGORY = "SeedVR2/Long Video"
 
     def apply(self, images, meta_batch, overlap_frames, unique_id=None, prompt=None):
-        k = max(0, int(overlap_frames))
         requeue = _batch_requeue_index(meta_batch, prompt)
+        return self.prepare(images, meta_batch, overlap_frames, unique_id, requeue,
+                            getattr(meta_batch, "has_closed_inputs", False))
+
+    @staticmethod
+    def prepare(images, meta_batch, overlap_frames, unique_id, requeue, final):
+        k = max(0, int(overlap_frames))
 
         if not hasattr(meta_batch, "_seedvr2_lv_state"):
             meta_batch._seedvr2_lv_state = {}
@@ -216,7 +222,7 @@ class SeedVR2BatchOverlapIn:
             raise RuntimeError("SeedVR2 overlap node received an empty image batch")
 
         # Store only unpadded current source frames for the next pass.
-        if k > 0 and not getattr(meta_batch, "has_closed_inputs", False):
+        if k > 0 and not final:
             if k >= len(current):
                 raise ValueError("Overlap must be shorter than the number of new frames per batch.")
             state[key] = current[-k:].detach().to("cpu", copy=True)
@@ -262,12 +268,18 @@ class SeedVR2BatchOverlapOut:
 
     def apply(self, images, valid_frame_count, meta_batch, overlap_frames,
               join_mode="replace", unique_id=None, prompt=None):
+        return self.join(images, valid_frame_count, meta_batch, overlap_frames, join_mode,
+                         unique_id, _batch_requeue_index(meta_batch, prompt),
+                         getattr(meta_batch, "has_closed_inputs", False))
+
+    @staticmethod
+    def join(images, valid_frame_count, meta_batch, overlap_frames, join_mode,
+             unique_id, requeue, final):
         valid_count = int(valid_frame_count)
         if not 0 < valid_count <= len(images):
             raise ValueError(f"Expected {valid_count} restored frames but received {len(images)}.")
         real = images[:valid_count]
         k = max(0, int(overlap_frames))
-        final = bool(getattr(meta_batch, "has_closed_inputs", False))
         if not final and k >= valid_count:
             raise ValueError("Overlap leaves no frames for Video Combine. Reduce overlap_frames.")
         state = vars(meta_batch).setdefault("_seedvr2_restored", {})
@@ -275,7 +287,7 @@ class SeedVR2BatchOverlapOut:
         previous = state.pop(key, None)
         emitted = real if final or not k else real[:-k]
         if k and join_mode == "blend":
-            if _batch_requeue_index(meta_batch, prompt):
+            if requeue:
                 if previous is None or previous.shape != emitted[:k].shape:
                     raise RuntimeError("Missing or mismatched overlap. Restart the video queue.")
                 # Same timestamps, different model contexts. Keep the more reliable
@@ -413,6 +425,8 @@ class SeedVR2RemuxOriginalAudio:
 
 
 NODE_CLASS_MAPPINGS = {
+    "SeedVR2GPUPlan": SeedVR2GPUPlan,
+    "SeedVR2WindowRestore": SeedVR2WindowRestore,
     "SeedVR2H3Window": SeedVR2H3Window,
     "SeedVR2StreamFPS": SeedVR2StreamFPS,
     "SeedVR2LongVideoRestore": SeedVR2LongVideoRestore,
@@ -423,6 +437,8 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "SeedVR2GPUPlan": "Long Video · GPU Mode",
+    "SeedVR2WindowRestore": "Long Video · SeedVR2 Windows",
     "SeedVR2H3Window": "Long Video · H3 Frames and Audio",
     "SeedVR2StreamFPS": "Long Video · Frame Rate (RIFE)",
     "SeedVR2LongVideoRestore": "Long Video · SeedVR2 Restoration",

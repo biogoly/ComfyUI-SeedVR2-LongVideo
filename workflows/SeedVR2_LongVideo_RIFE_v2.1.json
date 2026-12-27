@@ -1,0 +1,1019 @@
+{
+  "id": "ea7a37dd-313c-4d64-8ae9-3da404aa8a96",
+  "revision": 0,
+  "last_node_id": 125,
+  "last_link_id": 228,
+  "nodes": [
+    {
+      "id": 110,
+      "type": "SeedVR2LongVideoInput",
+      "pos": [
+        25,
+        90
+      ],
+      "size": [
+        340,
+        200
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {
+          "name": "source_path",
+          "type": "STRING",
+          "links": [
+            200,
+            215
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            212
+          ],
+          "slot_index": 1
+        },
+        {
+          "name": "source_frames",
+          "type": "INT",
+          "links": null,
+          "slot_index": 2
+        },
+        {
+          "name": "duration",
+          "type": "FLOAT",
+          "links": null,
+          "slot_index": 3
+        },
+        {
+          "name": "frames_per_batch",
+          "type": "INT",
+          "links": [
+            201
+          ],
+          "slot_index": 4
+        },
+        {
+          "name": "overlap_frames",
+          "type": "INT",
+          "links": [
+            205
+          ],
+          "slot_index": 5
+        }
+      ],
+      "title": "Choose video and chunk length",
+      "properties": {
+        "Node name for S&R": "SeedVR2LongVideoInput"
+      },
+      "widgets_values": [
+        "",
+        1.0,
+        8
+      ],
+      "color": "#1c3a4c",
+      "bgcolor": "#1a2e3b"
+    },
+    {
+      "id": 123,
+      "type": "SeedVR2GPUPlan",
+      "pos": [
+        25,
+        380
+      ],
+      "size": [
+        340,
+        145
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "window_frames",
+          "type": "INT",
+          "link": 201
+        },
+        {
+          "name": "overlap_frames",
+          "type": "INT",
+          "link": 205
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames_per_batch",
+          "type": "INT",
+          "slot_index": 0,
+          "links": [
+            227
+          ]
+        },
+        {
+          "name": "plan",
+          "type": "SEEDVR2_WINDOW_PLAN",
+          "slot_index": 1,
+          "links": [
+            228
+          ]
+        }
+      ],
+      "title": "Choose one or two GPUs",
+      "properties": {
+        "Node name for S&R": "SeedVR2GPUPlan"
+      },
+      "widgets_values": [
+        false
+      ],
+      "color": "#1c3a4c",
+      "bgcolor": "#1a2e3b",
+      "widgets_values_named": {
+        "dual_gpu": false
+      }
+    },
+    {
+      "id": 111,
+      "type": "VHS_BatchManager",
+      "pos": [
+        410,
+        90
+      ],
+      "size": [
+        370,
+        105
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "frames_per_batch",
+          "type": "INT",
+          "link": 227,
+          "widget": {
+            "name": "frames_per_batch"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "links": [
+            202,
+            204,
+            213,
+            223
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Frames per VHS batch",
+      "properties": {
+        "Node name for S&R": "VHS_BatchManager"
+      },
+      "widgets_values": {
+        "frames_per_batch": 25,
+        "count": 1
+      }
+    },
+    {
+      "id": 112,
+      "type": "VHS_LoadVideoPath",
+      "pos": [
+        410,
+        295
+      ],
+      "size": [
+        370,
+        495
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 202,
+          "shape": 7
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "video",
+          "type": "STRING",
+          "link": 200,
+          "widget": {
+            "name": "video"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "IMAGE",
+          "type": "IMAGE",
+          "links": [
+            203
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "frame_count",
+          "type": "INT",
+          "links": null,
+          "slot_index": 1
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "links": null,
+          "slot_index": 2
+        },
+        {
+          "name": "video_info",
+          "type": "VHS_VIDEOINFO",
+          "links": null,
+          "slot_index": 3
+        }
+      ],
+      "title": "Decode at source FPS",
+      "properties": {
+        "Node name for S&R": "VHS_LoadVideoPath"
+      },
+      "widgets_values": {
+        "video": "",
+        "force_rate": 0,
+        "custom_width": 0,
+        "custom_height": 0,
+        "frame_load_cap": 0,
+        "skip_first_frames": 0,
+        "select_every_nth": 1,
+        "format": "None",
+        "videopreview": {
+          "hidden": false,
+          "paused": true,
+          "params": {
+            "force_rate": 0,
+            "frame_load_cap": 0,
+            "skip_first_frames": 0,
+            "select_every_nth": 1,
+            "force_size": "Disabled"
+          }
+        },
+        "force_size": "Disabled"
+      }
+    },
+    {
+      "id": 121,
+      "type": "UNETLoader",
+      "pos": [
+        860,
+        90
+      ],
+      "size": [
+        450,
+        100
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "unet_name",
+          "name": "unet_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "unet_name"
+          },
+          "link": null
+        },
+        {
+          "localized_name": "weight_dtype",
+          "name": "weight_dtype",
+          "type": "COMBO",
+          "widget": {
+            "name": "weight_dtype"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "MODEL",
+          "name": "MODEL",
+          "type": "MODEL",
+          "slot_index": 0,
+          "links": [
+            216
+          ]
+        }
+      ],
+      "title": "SeedVR2 diffusion model",
+      "properties": {
+        "Node name for S&R": "UNETLoader"
+      },
+      "widgets_values": [
+        "seedvr2_3b_int8_convrot.safetensors",
+        "default"
+      ],
+      "widgets_values_named": {
+        "unet_name": "seedvr2_3b_int8_convrot.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    {
+      "id": 122,
+      "type": "VAELoader",
+      "pos": [
+        860,
+        273
+      ],
+      "size": [
+        450,
+        82
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "vae_name",
+          "name": "vae_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "vae_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "VAE",
+          "name": "VAE",
+          "type": "VAE",
+          "slot_index": 0,
+          "links": [
+            217
+          ]
+        }
+      ],
+      "title": "SeedVR2 video VAE",
+      "properties": {
+        "Node name for S&R": "VAELoader"
+      },
+      "widgets_values": [
+        "seedvr2_ema_vae_fp16.safetensors"
+      ],
+      "widgets_values_named": {
+        "vae_name": "seedvr2_ema_vae_fp16.safetensors"
+      }
+    },
+    {
+      "id": 114,
+      "type": "SeedVR2WindowRestore",
+      "pos": [
+        1355,
+        90
+      ],
+      "size": [
+        465,
+        460
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model",
+          "name": "model",
+          "type": "MODEL",
+          "link": 216
+        },
+        {
+          "localized_name": "vae",
+          "name": "vae",
+          "type": "VAE",
+          "link": 217
+        },
+        {
+          "localized_name": "images",
+          "name": "images",
+          "type": "IMAGE",
+          "link": 203
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 204
+        },
+        {
+          "name": "plan",
+          "type": "SEEDVR2_WINDOW_PLAN",
+          "link": 228
+        }
+      ],
+      "outputs": [
+        {
+          "name": "frames_to_write",
+          "type": "IMAGE",
+          "slot_index": 0,
+          "links": [
+            211
+          ]
+        }
+      ],
+      "title": "SeedVR2 restoration and joins",
+      "properties": {
+        "Node name for S&R": "SeedVR2WindowRestore"
+      },
+      "widgets_values": [
+        2.0,
+        0.0,
+        0.7,
+        0.5,
+        0.7,
+        "lab",
+        768,
+        true,
+        959948902156062,
+        "blend"
+      ],
+      "widgets_values_named": {
+        "scale": 2.0,
+        "max_megapixels": 0.0,
+        "processing_scale": 0.7,
+        "source_mix": 0.5,
+        "source_detail": 0.7,
+        "color_correction": "lab",
+        "tile_size": 768,
+        "split_latent": true,
+        "seed": 959948902156062,
+        "join_mode": "blend"
+      },
+      "color": "#1a4342",
+      "bgcolor": "#193330"
+    },
+    {
+      "id": 119,
+      "type": "FrameInterpolationModelLoader",
+      "pos": [
+        1905,
+        90
+      ],
+      "size": [
+        380,
+        95
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "localized_name": "model_name",
+          "name": "model_name",
+          "type": "COMBO",
+          "widget": {
+            "name": "model_name"
+          },
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "localized_name": "INTERP_MODEL",
+          "name": "INTERP_MODEL",
+          "type": "INTERP_MODEL",
+          "slot_index": 0,
+          "links": [
+            224
+          ]
+        }
+      ],
+      "title": "RIFE 4.26",
+      "properties": {
+        "Node name for S&R": "FrameInterpolationModelLoader",
+        "cnr_id": "comfy-core",
+        "models": [
+          {
+            "name": "rife_v4.26.safetensors",
+            "url": "https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/main/frame_interpolation/rife_v4.26.safetensors",
+            "directory": "frame_interpolation"
+          }
+        ]
+      },
+      "widgets_values": [
+        "rife_v4.26.safetensors"
+      ],
+      "widgets_values_named": {
+        "model_name": "rife_v4.26.safetensors"
+      }
+    },
+    {
+      "id": 120,
+      "type": "SeedVR2StreamFPS",
+      "pos": [
+        1905,
+        290
+      ],
+      "size": [
+        380,
+        195
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 211
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 223
+        },
+        {
+          "name": "source_fps",
+          "type": "FLOAT",
+          "link": 212
+        },
+        {
+          "name": "interp_model",
+          "type": "INTERP_MODEL",
+          "link": 224,
+          "shape": 7
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            225
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "fps",
+          "type": "FLOAT",
+          "links": [
+            226
+          ],
+          "slot_index": 1
+        }
+      ],
+      "title": "Set frame rate multiplier",
+      "properties": {
+        "Node name for S&R": "SeedVR2StreamFPS"
+      },
+      "widgets_values": [
+        2,
+        0.35
+      ],
+      "color": "#433355",
+      "bgcolor": "#30263b"
+    },
+    {
+      "id": 116,
+      "type": "VHS_VideoCombine",
+      "pos": [
+        2365,
+        90
+      ],
+      "size": [
+        365,
+        570
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 225
+        },
+        {
+          "name": "audio",
+          "type": "AUDIO",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "meta_batch",
+          "type": "VHS_BatchManager",
+          "link": 213,
+          "shape": 7
+        },
+        {
+          "name": "vae",
+          "type": "VAE",
+          "link": null,
+          "shape": 7
+        },
+        {
+          "name": "frame_rate",
+          "type": "FLOAT",
+          "link": 226,
+          "widget": {
+            "name": "frame_rate"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "Filenames",
+          "type": "VHS_FILENAMES",
+          "links": [
+            214
+          ],
+          "slot_index": 0
+        }
+      ],
+      "title": "Stream H.264  /  10-bit  /  CRF 12",
+      "properties": {
+        "Node name for S&R": "VHS_VideoCombine"
+      },
+      "widgets_values": {
+        "frame_rate": 48,
+        "loop_count": 0,
+        "filename_prefix": "LongVideo_SeedVR2_stream",
+        "format": "video/h264-mp4",
+        "pix_fmt": "yuv420p10le",
+        "crf": 12,
+        "save_metadata": false,
+        "pingpong": false,
+        "save_output": false,
+        "videopreview": {
+          "hidden": false,
+          "paused": true,
+          "params": {
+            "format": "video/h264-mp4",
+            "frame_rate": 48,
+            "type": "temp"
+          }
+        },
+        "trim_to_audio": false
+      }
+    },
+    {
+      "id": 117,
+      "type": "SeedVR2RemuxOriginalAudio",
+      "pos": [
+        2775,
+        90
+      ],
+      "size": [
+        385,
+        570
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "processed_video",
+          "type": "VHS_FILENAMES",
+          "link": 214
+        },
+        {
+          "name": "source_video",
+          "type": "STRING",
+          "link": 215,
+          "widget": {
+            "name": "source_video"
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "final_video",
+          "type": "STRING",
+          "links": null,
+          "slot_index": 0
+        }
+      ],
+      "title": "Restore original audio",
+      "properties": {
+        "Node name for S&R": "SeedVR2RemuxOriginalAudio"
+      },
+      "widgets_values": [
+        "",
+        "video/LongVideo_SeedVR2",
+        "mkv",
+        "copy",
+        true
+      ],
+      "color": "#4a3724",
+      "bgcolor": "#362b22"
+    },
+    {
+      "id": 118,
+      "type": "MarkdownNote",
+      "pos": [
+        25,
+        605
+      ],
+      "size": [
+        340,
+        215
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Start here",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Choose a video\nKeep the source FPS and leave frame caps and skips at zero.\n\nEnable **dual_gpu** for two GPUs. Reduce **chunk_seconds** if memory runs low."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    },
+    {
+      "id": 124,
+      "type": "MarkdownNote",
+      "pos": [
+        860,
+        445
+      ],
+      "size": [
+        450,
+        365
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Restoration settings",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Balance speed and detail\n**scale** controls output size. Set **max_megapixels** to 2 for a limit near 1080p, or 0 for no limit.\n\n**processing_scale** controls how much of the enlargement SeedVR2 performs. Set 1 for full resolution.\n\n**source_mix** and **source_detail** bring back original texture. Lower both on noisy footage."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    },
+    {
+      "id": 125,
+      "type": "MarkdownNote",
+      "pos": [
+        1905,
+        565
+      ],
+      "size": [
+        380,
+        250
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [],
+      "title": "Motion and delivery",
+      "properties": {
+        "Node name for S&R": "MarkdownNote"
+      },
+      "widgets_values": [
+        "### Choose the frame rate\nSet **multiplier** to 2 for double FPS or 1 for the source rate.\n\nRaising **cut_threshold** allows more interpolation during fast motion.\n\nFind the finished MKV in **output/video**."
+      ],
+      "color": "#263239",
+      "bgcolor": "#151f24"
+    }
+  ],
+  "links": [
+    [
+      200,
+      110,
+      0,
+      112,
+      2,
+      "STRING"
+    ],
+    [
+      201,
+      110,
+      4,
+      123,
+      0,
+      "INT"
+    ],
+    [
+      202,
+      111,
+      0,
+      112,
+      0,
+      "VHS_BatchManager"
+    ],
+    [
+      203,
+      112,
+      0,
+      114,
+      2,
+      "IMAGE"
+    ],
+    [
+      204,
+      111,
+      0,
+      114,
+      3,
+      "VHS_BatchManager"
+    ],
+    [
+      205,
+      110,
+      5,
+      123,
+      1,
+      "INT"
+    ],
+    [
+      211,
+      114,
+      0,
+      120,
+      0,
+      "IMAGE"
+    ],
+    [
+      212,
+      110,
+      1,
+      120,
+      2,
+      "FLOAT"
+    ],
+    [
+      213,
+      111,
+      0,
+      116,
+      2,
+      "VHS_BatchManager"
+    ],
+    [
+      214,
+      116,
+      0,
+      117,
+      0,
+      "VHS_FILENAMES"
+    ],
+    [
+      215,
+      110,
+      0,
+      117,
+      1,
+      "STRING"
+    ],
+    [
+      216,
+      121,
+      0,
+      114,
+      0,
+      "MODEL"
+    ],
+    [
+      217,
+      122,
+      0,
+      114,
+      1,
+      "VAE"
+    ],
+    [
+      223,
+      111,
+      0,
+      120,
+      1,
+      "VHS_BatchManager"
+    ],
+    [
+      224,
+      119,
+      0,
+      120,
+      3,
+      "INTERP_MODEL"
+    ],
+    [
+      225,
+      120,
+      0,
+      116,
+      0,
+      "IMAGE"
+    ],
+    [
+      226,
+      120,
+      1,
+      116,
+      4,
+      "FLOAT"
+    ],
+    [
+      227,
+      123,
+      0,
+      111,
+      0,
+      "INT"
+    ],
+    [
+      228,
+      123,
+      1,
+      114,
+      4,
+      "SEEDVR2_WINDOW_PLAN"
+    ]
+  ],
+  "groups": [
+    {
+      "id": 1,
+      "title": "01    Source and GPUs",
+      "bounding": [
+        0,
+        0,
+        805,
+        850
+      ],
+      "color": "#477c98",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 2,
+      "title": "02    SeedVR2 restoration",
+      "bounding": [
+        835,
+        0,
+        1015,
+        850
+      ],
+      "color": "#337c77",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 3,
+      "title": "03    Motion",
+      "bounding": [
+        1880,
+        0,
+        430,
+        850
+      ],
+      "color": "#8268a7",
+      "font_size": 24,
+      "flags": {}
+    },
+    {
+      "id": 4,
+      "title": "04    Video and audio",
+      "bounding": [
+        2340,
+        0,
+        845,
+        850
+      ],
+      "color": "#a57944",
+      "font_size": 24,
+      "flags": {}
+    }
+  ],
+  "config": {},
+  "extra": {
+    "VHS_MetadataImage": false,
+    "ds": {
+      "scale": 0.46,
+      "offset": [
+        75,
+        85
+      ]
+    }
+  },
+  "version": 0.4
+}
