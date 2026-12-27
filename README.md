@@ -12,6 +12,14 @@ Upscale video in overlapping batches, optionally increase the frame rate with na
 
 The two v2 workflows share the same timing, overlap, interpolation and audio tools. H3 is optional. Model weights are separate downloads.
 
+### Quality and render time
+
+Start with **SeedVR2 + RIFE** when preserving source detail is the priority. It can take substantially longer than H3 on longer clips. The presets also produce different output sizes. For example, a 1280 × 720 source becomes 2560 × 1440 with SeedVR2, while H3 targets about 1920 × 1080.
+
+- **Compare at the same size.** Use the same FPS multiplier and check the actual output dimensions. If H3 produces 1.5× the source width and height, set SeedVR2’s `scale` to 1.5 and leave `max_megapixels` at 0. For an approximate match to the H3 preset across different input sizes, try a cap of 2 megapixels.
+- **Keep the output size.** Check the console for `SeedVR2TemporalChunk auto`. If a 33-frame window gets split at 29 frames, lowering `overlap_frames` from 8 to 4 turns 25 new frames plus context into a 29-frame window. Check the joins for visible changes. If memory is plentiful, increasing `chunk_seconds` can reduce the number of joins.
+- **Estimate a long render.** Time several batches of representative footage. A single batch skips the repeated work at joins.
+
 ## Install
 
 Use a ComfyUI build with native SeedVR2 and frame interpolation, [VideoHelperSuite](https://github.com/Kosinkadink/ComfyUI-VideoHelperSuite) and FFmpeg. The v2 workflows were tested on ComfyUI 0.46.0 with VHS 1.7.9. For H3, install [ComfyUI-H3-Video-Upsampler](https://github.com/sandpies/ComfyUI-H3-Video-Upsampler) as well.
@@ -21,7 +29,7 @@ cd ComfyUI/custom_nodes
 git clone https://github.com/biogoly/ComfyUI-SeedVR2-LongVideo.git
 ```
 
-For an existing Git installation, pull the update in the node directory. For a ZIP installation, back up the old directory outside `custom_nodes` and extract the package there only once. The package root should contain `__init__.py` and `nodes.py`.
+For an existing Git installation on `main`, run `git pull --ff-only` in the node directory. For a ZIP installation, back up the old directory outside `custom_nodes` and extract the new package into `ComfyUI/custom_nodes/`. Keep only one copy of the node there. The package root should contain `__init__.py` and `nodes.py`.
 
 Place the weights under `ComfyUI/models/` and select the corresponding files in the loaders.
 
