@@ -14,7 +14,9 @@ The two v2 workflows share the same timing, overlap, interpolation and audio too
 
 ### Quality and render time
 
-Start with **SeedVR2 + RIFE** when preserving source detail is the priority. It can take substantially longer than H3 on longer clips. The presets also produce different output sizes. For example, a 1280 × 720 source becomes 2560 × 1440 with SeedVR2, while H3 targets about 1920 × 1080.
+Start with **SeedVR2 + RIFE** when preserving source detail is the priority or if H3 redraws introduce visible artifacts. Compare the same moving details across several frames to check for flicker or invented texture.
+
+The presets produce different output sizes. For example, a 1280 × 720 source becomes 2560 × 1440 with SeedVR2, while H3 targets about 1920 × 1080. A direct comparison of those render times includes the cost of processing more pixels.
 
 - **Compare at the same size.** Use the same FPS multiplier and check the actual output dimensions. If H3 produces 1.5× the source width and height, set SeedVR2’s `scale` to 1.5 and leave `max_megapixels` at 0. For an approximate match to the H3 preset across different input sizes, try a cap of 2 megapixels.
 - **Keep the output size.** Check the console for `SeedVR2TemporalChunk auto`. If a 33-frame window gets split at 29 frames, lowering `overlap_frames` from 8 to 4 turns 25 new frames plus context into a 29-frame window. Check the joins for visible changes. If memory is plentiful, increasing `chunk_seconds` can reduce the number of joins.
