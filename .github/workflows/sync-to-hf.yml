@@ -1,0 +1,37 @@
+name: Sync to Hugging Face
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: sync-to-hf
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'biogoly/ComfyUI-SeedVR2-LongVideo' && github.ref == 'refs/heads/main' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          # A queued job or a rerun of an old build must publish current main.
+          ref: refs/heads/main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the Hub client
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hf"
+          "$RUNNER_TEMP/hf/bin/python" -m pip install --disable-pip-version-check huggingface_hub==2.2.0
+      - name: Verify mirror rules
+        run: '"$RUNNER_TEMP/hf/bin/python" -I -m unittest discover -s .github -p test_sync_hf.py'
+      - name: Publish tracked files and the Hugging Face README
+        # The Hub trusts only this workflow on public main. No saved token.
+        env:
+          HF_OIDC_RESOURCE: Biogoly/ComfyUI-SeedVR2-LongVideo
+        run: '"$RUNNER_TEMP/hf/bin/python" -I .github/sync_hf.py'
