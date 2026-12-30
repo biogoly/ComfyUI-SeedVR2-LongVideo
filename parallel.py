@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import torch
 
 from .gpu_client import GPUWorker
+from .detail import DetailPass
+from .quality import EnhancedPass, Profile
 from .restore import SeedVR2LongVideoRestore, _auto_limit
 
 
@@ -73,7 +75,8 @@ class SeedVR2WindowRestore:
             "plan": ("SEEDVR2_WINDOW_PLAN",),
             **inputs,
             "join_mode": (["blend", "replace"],),
-        }, "hidden": {"unique_id": "UNIQUE_ID", "prompt": "PROMPT"}}
+        }, "optional": {"detail_refiner": ("SEEDVR2_DETAIL",), "profile": ("SEEDVR2_PROFILE",)},
+            "hidden": {"unique_id": "UNIQUE_ID", "prompt": "PROMPT"}}
 
     RETURN_TYPES = ("IMAGE",)
     RETURN_NAMES = ("frames_to_write",)
@@ -81,7 +84,7 @@ class SeedVR2WindowRestore:
     CATEGORY = "SeedVR2/Long Video"
 
     def restore(self, model, vae, images, meta_batch, plan, join_mode="blend",
-                unique_id=None, prompt=None, **settings):
+                unique_id=None, prompt=None, detail_refiner=None, profile=None, **settings):
         from .nodes import SeedVR2BatchOverlapIn, SeedVR2BatchOverlapOut, _batch_requeue_index
 
         index = _batch_requeue_index(meta_batch, prompt)
@@ -90,7 +93,9 @@ class SeedVR2WindowRestore:
         # Each VHS manager owns its worker until EOF. A None entry disables
         # further attempts after failure, even if later requeues have two windows.
         workers = vars(meta_batch).setdefault("_seedvr2_workers", {})
+        refiners = vars(meta_batch).setdefault("_seedvr2_refiners", {})
         if not index:
+            refiners.pop(key, None)
             stale = workers.pop(key, None)
             if stale is not None:
                 stale.close()
@@ -105,6 +110,13 @@ class SeedVR2WindowRestore:
 
         complete = False
         try:
+            if profile is not None:
+                if detail_refiner is not None:
+                    raise ValueError("Connect either Quality Presets or the legacy Detail Refiner, not both.")
+                detail_refiner = profile.prepare(settings)
+            if detail_refiner is not None and key not in refiners:
+                factory = EnhancedPass if isinstance(detail_refiner, Profile) else DetailPass
+                refiners[key] = factory(detail_refiner)
             batch = meta_batch.frames_per_batch
             if (batch not in (plan.frames, 2 * plan.frames) or not 0 < len(images) <= batch
                     or (not final and len(images) != batch)):
@@ -159,6 +171,10 @@ class SeedVR2WindowRestore:
                     restored = local(window)
                 emitted, = SeedVR2BatchOverlapOut.join(
                     restored, count, meta_batch, plan.overlap, join_mode, key, index or i, last)
+                # Join emits the prefix of the unpadded input, including any
+                # withheld timestamps. Refine each timestamp once, before RIFE.
+                if detail_refiner is not None:
+                    emitted = refiners[key].apply(window[:len(emitted)], emitted)
                 outputs.append(emitted)
                 del restored
 
@@ -167,6 +183,7 @@ class SeedVR2WindowRestore:
             return (result,)
         finally:
             if final or not complete:
+                refiners.pop(key, None)
                 workers.pop(key, None)
                 if worker is not None:
                     worker.close()

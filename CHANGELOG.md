@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.3
+
+- Changed the v2.3 upload defaults to MP4 with 8-bit H.264 (`yuv420p`) at CRF 18. New audio remux nodes default to MP4. MP4 files use fast start, with no second video encode. Previously saved MKV workflows still work.
+- Added a separate workflow with Fast, Balanced, Quality, Crowd and Maximum presets. Fast and Balanced retain the v2.1 and v2.2 paths.
+- Added overlapping face detection tiles, duplicate suppression, track-aware selection for up to 32 faces, adaptive blending and batched GFPGAN with smaller retries on CUDA memory pressure.
+- Added optional guidance from a sharper earlier view on the same face track. Disabled by default. Uncertain matches and cuts clear the reference.
+- Added motion-compensated recovery from the previous frame, stationary texture stabilization and scene detection for cuts, camera pans and exposure changes.
+- Preserved optional two-GPU window scheduling, single-GPU fallback, output sizing, frame rate and audio remux.
+
+## v2.2 (included with v2.3)
+
+- Added a separate SeedVR2 + RIFE workflow with optional small-face restoration and motion detail recovery before interpolation. The v2.1 workflow remains available.
+- Added a size limit, face count limit and strength controls for GFPGAN. Uncertain face alignments fade out or skip restoration. Missing face weights leave motion refinement available.
+- Added motion compensation and a temporal strength control. Both passes process joined frames in order, including across batch boundaries and paired GPU windows.
+
 ## v2.1
 
 - Added an optional dual-GPU SeedVR2 workflow. Two NVIDIA GPUs can restore consecutive windows concurrently with the original overlap, seed and quality settings.

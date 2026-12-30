@@ -13,6 +13,8 @@ from .h3_window import SeedVR2H3Window
 from .interpolation import SeedVR2StreamFPS
 from .restore import SeedVR2LongVideoRestore
 from .parallel import SeedVR2GPUPlan, SeedVR2WindowRestore
+from .detail import SeedVR2DetailRefiner
+from .quality import SeedVR2QualityProfile
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpg", ".mpeg"}
 
@@ -311,7 +313,7 @@ class SeedVR2RemuxOriginalAudio:
                 "processed_video": ("VHS_FILENAMES",),
                 "source_video": ("STRING", {"default": ""}),
                 "filename_prefix": ("STRING", {"default": "video/Upscaled_seedVR2_final"}),
-                "container": (["mkv", "mp4", "same"], {"default": "mkv"}),
+                "container": (["mp4", "mkv", "same"], {"default": "mp4"}),
                 "audio_mode": (["copy", "aac_320k"], {"default": "copy"}),
                 "delete_intermediate": ("BOOLEAN", {"default": True}),
             }
@@ -387,7 +389,10 @@ class SeedVR2RemuxOriginalAudio:
                 cmd += ["-c:a", "copy"]
             else:
                 cmd += ["-c:a", "aac", "-b:a", "320k"]
-            cmd += ["-map_metadata", "0", "-map_chapters", "1", str(out)]
+            cmd += ["-map_metadata", "0", "-map_chapters", "1"]
+            if ext == "mp4":
+                cmd += ["-movflags", "+faststart"]
+            cmd.append(str(out))
             return cmd
 
         want_copy = audio_mode == "copy"
@@ -425,6 +430,8 @@ class SeedVR2RemuxOriginalAudio:
 
 
 NODE_CLASS_MAPPINGS = {
+    "SeedVR2QualityProfile": SeedVR2QualityProfile,
+    "SeedVR2DetailRefiner": SeedVR2DetailRefiner,
     "SeedVR2GPUPlan": SeedVR2GPUPlan,
     "SeedVR2WindowRestore": SeedVR2WindowRestore,
     "SeedVR2H3Window": SeedVR2H3Window,
@@ -437,6 +444,8 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "SeedVR2QualityProfile": "Long Video · Quality Presets",
+    "SeedVR2DetailRefiner": "Long Video · Face and Motion Detail",
     "SeedVR2GPUPlan": "Long Video · GPU Mode",
     "SeedVR2WindowRestore": "Long Video · SeedVR2 Windows",
     "SeedVR2H3Window": "Long Video · H3 Frames and Audio",

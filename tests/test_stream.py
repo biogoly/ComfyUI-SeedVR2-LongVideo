@@ -158,10 +158,32 @@ class StreamingTests(unittest.TestCase):
                 self.assertEqual(result["ui"]["images"][0], {
                     "filename": "final.mkv", "subfolder": "video", "type": "output"})
                 self.assertIn("1:a?", run.call_args.args[0])
+                self.assertNotIn("-movflags", run.call_args.args[0])
                 self.assertTrue(saved.exists() and source.exists())
                 self.assertFalse(video.exists())
                 with self.assertRaises(ValueError):
                     node._next_output("../outside", "mkv")
+
+    def test_mp4_faststart_and_audio_retry_copy_the_video(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = SimpleNamespace(get_output_directory=lambda: root)
+            source, video = root / "input.mov", root / "stream.mp4"
+            source.touch()
+            video.touch()
+            node = nodes.SeedVR2RemuxOriginalAudio()
+            rejected = nodes.subprocess.CalledProcessError(1, ["ffmpeg"])
+            with patch.object(nodes, "folder_paths", paths), \
+                    patch.object(node, "_ffmpeg", return_value="ffmpeg"), \
+                    patch.object(nodes.subprocess, "run", side_effect=[rejected, None]) as run:
+                result = node.remux((False, [video]), source, "post", "mp4", "copy", False)
+            self.assertEqual(Path(result["result"][0]).name, "post.mp4")
+            self.assertEqual(run.call_count, 2)
+            for call, codec in zip(run.call_args_list, ("copy", "aac")):
+                cmd = call.args[0]
+                self.assertEqual(cmd[cmd.index("-c:v") + 1], "copy")
+                self.assertEqual(cmd[cmd.index("-c:a") + 1], codec)
+                self.assertEqual(cmd[cmd.index("-movflags") + 1], "+faststart")
 
     def test_workflow_links(self):
         for filename in (ROOT / "workflows").glob("*v2.*.json"):

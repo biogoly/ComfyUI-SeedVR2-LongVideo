@@ -1,5 +1,6 @@
 """CPU scheduling tests. No ComfyUI installation, weights or worker process needed."""
 
+import json
 import sys
 import unittest
 from types import SimpleNamespace
@@ -7,8 +8,47 @@ from unittest.mock import Mock, patch
 
 import torch
 
-from test_stream import package, nodes, sequence, prompt
+from test_stream import ROOT, package, nodes, sequence, prompt
 from longvideo_test import parallel
+
+
+DETAIL_WIDGETS = dict(enabled=True, face_strength=0.8, max_face_size=112, max_faces=4,
+                      motion_strength=0.45, temporal_strength=0.35)
+
+
+class DetailWorkflowTests(unittest.TestCase):
+    def test_v22_adds_only_the_optional_detail_connection(self):
+        def load(version):
+            path = ROOT / "workflows" / f"SeedVR2_LongVideo_RIFE_v{version}.json"
+            graph = json.loads(path.read_text(encoding="utf-8"))
+            controls = {n["id"]: n for n in graph["nodes"] if n["type"] != "MarkdownNote"}
+            return controls, [link[1:] for link in graph["links"]]
+
+        old, old_links = load("2.1")
+        current, links = load("2.2")
+        self.assertEqual(set(current), set(old) | {124})
+        for uid, node in old.items():
+            with self.subTest(node=uid):
+                for field in ("type", "mode", "widgets_values", "widgets_values_named"):
+                    self.assertEqual(current[uid].get(field), node.get(field))
+        self.assertCountEqual(links, old_links + [[124, 0, 114, 5, "SEEDVR2_DETAIL"]])
+        pin = current[114]["inputs"][5]
+        self.assertEqual((pin["name"], pin["type"]), ("detail_refiner", "SEEDVR2_DETAIL"))
+        restore = package.NODE_CLASS_MAPPINGS[current[114]["type"]]
+        self.assertEqual(restore.INPUT_TYPES()["optional"][pin["name"]], (pin["type"],))
+
+        node = current[124]
+        self.assertEqual(node["type"], "SeedVR2DetailRefiner")
+        self.assertEqual(node["inputs"], [])
+        cls = package.NODE_CLASS_MAPPINGS[node["type"]]
+        self.assertEqual(cls.RETURN_TYPES, (pin["type"],))
+        self.assertEqual(cls.RETURN_NAMES, (pin["name"],))
+        required = cls.INPUT_TYPES()["required"]
+        self.assertEqual(list(required), list(DETAIL_WIDGETS))
+        self.assertEqual({k: v[1]["default"] for k, v in required.items()}, DETAIL_WIDGETS)
+        self.assertEqual(node["widgets_values"], list(DETAIL_WIDGETS.values()))
+        self.assertEqual(node["widgets_values_named"], DETAIL_WIDGETS)
+        self.assertIs(node["widgets_values"][0], True)
 
 
 def predict(x):
@@ -90,12 +130,12 @@ class DualWindowTests(unittest.TestCase):
         self.assertEqual(info["ui"]["frames_per_batch"], [batch])
         return SimpleNamespace(unique_id="manager", frames_per_batch=batch), plan
 
-    def step(self, state, x, i, final, join="blend", split=True, mix=0.5):
+    def step(self, state, x, i, final, join="blend", split=True, mix=0.5, **kwargs):
         manager, plan = state
         manager.has_closed_inputs = final
         out, = self.node.restore(
             object(), object(), x, manager, plan, unique_id="restore", prompt=prompt(i),
-            join_mode=join, source_mix=mix, split_latent=split)
+            join_mode=join, source_mix=mix, split_latent=split, **kwargs)
         return out
 
     def video(self, state, x, **kw):
@@ -105,6 +145,7 @@ class DualWindowTests(unittest.TestCase):
                          for i, part in enumerate(parts)])
         self.assertEqual(len(out), len(x))
         self.assertFalse(manager._seedvr2_workers)
+        self.assertFalse(manager._seedvr2_refiners)
         self.assertFalse(manager._seedvr2_lv_state)
         self.assertFalse(manager._seedvr2_restored)
         return out
@@ -142,6 +183,75 @@ class DualWindowTests(unittest.TestCase):
         self.workers[0].set_limit.assert_called_once_with(13)
         self.video(self.plan(), sequence(18), split=False)
         self.workers[1].set_limit.assert_not_called()
+
+    @patch.object(parallel, "EnhancedPass", autospec=True)
+    def test_maximum_is_shared_and_refinement_survives_worker_failure(self, factory):
+        profile, = package.NODE_CLASS_MAPPINGS["SeedVR2QualityProfile"]().configure(
+            "Maximum", True, 0, 4, .8, 112, .45, .35)
+        self.fail_on = 2
+        frames = sequence(65)
+        apply = factory.return_value.apply
+        apply.side_effect = lambda original, restored: restored
+        result = self.video(self.plan(), frames, profile=profile, processing_scale=.70)
+        expected, _ = legacy(frames, 9, 4, "blend")
+        self.assertTrue(torch.equal(result, expected))
+        factory.assert_called_once_with(profile)
+        self.assertTrue(torch.equal(torch.cat([c.args[0] for c in apply.call_args_list]), frames))
+        self.assertTrue(all(c.kwargs["processing_scale"] == 1 for c in self.restore.call_args_list))
+        self.assertEqual(self.workers[0].submit.call_count, 2)
+        for call in self.workers[0].submit.call_args_list:
+            options = call.args[1]
+            self.assertEqual(options["processing_scale"], 1.)
+            self.assertNotIn("profile", options)
+            self.assertNotIn("detail_refiner", options)
+
+    @patch.object(parallel, "DetailPass", autospec=True)
+    def test_disabled_detail_is_exact_passthrough(self, factory):
+        configure = package.NODE_CLASS_MAPPINGS["SeedVR2DetailRefiner"]().configure
+        x = sequence(38)
+        expected, _ = legacy(x, 9, 4, "blend")
+        for overrides in (dict(enabled=False), dict(face_strength=0, motion_strength=0)):
+            settings, = configure(**{**DETAIL_WIDGETS, **overrides})
+            self.assertIsNone(settings)
+            self.assertTrue(torch.equal(self.video(self.plan(), x, detail_refiner=settings), expected))
+        factory.assert_not_called()
+
+    def test_detail_sees_each_source_and_joined_frame_once_across_requeues(self):
+        settings, = package.NODE_CLASS_MAPPINGS["SeedVR2DetailRefiner"]().configure(**DETAIL_WIDGETS)
+        x = sequence(65)  # Four paired batches, ending with a padded two-frame tail.
+        expected, _ = legacy(x, 9, 4, "blend")
+        for dual, failure in ((False, None), (True, None), (True, 2)):
+            with self.subTest(dual=dual, failure=failure), patch.object(
+                    parallel, "DetailPass", autospec=True) as factory:
+                self.remote.clear()
+                self.fail_on = failure
+                apply = factory.return_value.apply
+                apply.side_effect = lambda source, joined: joined + 1
+                actual = self.video(self.plan(dual=dual), x, detail_refiner=settings)
+                factory.assert_called_once_with(settings)
+                self.assertEqual(len(self.remote), (failure or 4) if dual else 0)
+                sources, joined = zip(*(call.args for call in apply.call_args_list))
+                self.assertEqual(list(map(len, sources)), list(map(len, joined)))
+                self.assertTrue(torch.equal(torch.cat(sources), x))
+                self.assertTrue(torch.equal(torch.cat(joined), expected))
+                self.assertTrue(torch.equal(actual, expected + 1))
+
+    @patch.object(parallel, "DetailPass", autospec=True)
+    def test_detail_resets_on_restart_and_cleans_up_on_interrupt(self, factory):
+        state = self.plan()
+        manager, _ = state
+        settings, = package.NODE_CLASS_MAPPINGS["SeedVR2DetailRefiner"]().configure(**DETAIL_WIDGETS)
+        factory.return_value.apply.side_effect = lambda source, joined: joined
+        self.step(state, sequence(18), 0, False, detail_refiner=settings)
+        self.assertTrue(manager._seedvr2_refiners)
+        factory.return_value.apply.side_effect = Cancelled()
+        with self.assertRaises(Cancelled):
+            self.step(state, sequence(18), 0, False, detail_refiner=settings)
+        self.assertEqual(factory.call_count, 2)
+        self.assertFalse(manager._seedvr2_refiners)
+        self.assertFalse(manager._seedvr2_workers)
+        for worker in self.workers:
+            worker.close.assert_called_once_with()
 
     def test_late_failure_only_replays_failed_window_then_stays_local(self):
         x = sequence(65)

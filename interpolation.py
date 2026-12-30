@@ -4,6 +4,8 @@ import math
 
 import torch
 
+from .scene import SceneDetector
+
 
 def _native_interpolate(model, images, multiplier):
     # Keep the original 1.x workflows usable on Comfy builds without RIFE.
@@ -37,7 +39,7 @@ class SeedVR2StreamFPS:
                 "cut_threshold": ("FLOAT", {"default": 0.35, "min": 0.0, "max": 1.0, "step": 0.01,
                     "tooltip": "Hold instead of morphing across large changes. Lower detects more cuts. 0 disables."}),
             },
-            "optional": {"interp_model": ("INTERP_MODEL",)},
+            "optional": {"interp_model": ("INTERP_MODEL",), "profile": ("SEEDVR2_PROFILE",)},
             "hidden": {"unique_id": "UNIQUE_ID", "prompt": "PROMPT"},
         }
 
@@ -47,7 +49,7 @@ class SeedVR2StreamFPS:
     CATEGORY = "SeedVR2/Long Video"
 
     def apply(self, images, meta_batch, source_fps, multiplier=2, cut_threshold=0.35,
-              interp_model=None, unique_id=None, prompt=None):
+              interp_model=None, unique_id=None, prompt=None, profile=None):
         from .nodes import _batch_requeue_index
 
         m = int(multiplier)
@@ -87,6 +89,13 @@ class SeedVR2StreamFPS:
         bytes_per_pair = m * images[0].numel() * max(4, images.element_size())
         block_pairs = max(1, (256 * 1024**2) // bytes_per_pair)
         start = 0 if previous is not None else 1
+        detector = None
+        if profile is not None and profile.enhanced and cut_threshold > 0:
+            # The carried endpoint is all the history needed. Reuse the
+            # detector across native blocks but never across separate videos.
+            detector = SceneDetector(cut_threshold)
+            anchor = previous[0] if previous is not None else images[0]
+            detector.update(anchor.detach().cpu().float().numpy())
         while start < len(images):
             stop = min(len(images), start + block_pairs)
             if start == 0:
@@ -94,7 +103,12 @@ class SeedVR2StreamFPS:
             else:
                 block = images[start - 1:stop]
             left = 0
-            for right in _cuts(block, cut_threshold) + [len(block) - 1]:
+            if detector is None:
+                cuts = _cuts(block, cut_threshold)
+            else:
+                cuts = [i for i, frame in enumerate(block[1:])
+                        if detector.update(frame.detach().cpu().float().numpy())]
+            for right in cuts + [len(block) - 1]:
                 if right > left:
                     generated = _native_interpolate(interp_model, block[left:right + 1], m)
                     size = (right - left) * m
