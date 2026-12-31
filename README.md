@@ -2,6 +2,28 @@
 
 Upscale video in overlapping batches, optionally increase the frame rate with native RIFE, and copy the original audio back to the finished file. The default SeedVR2 workflow doubles the width, height and frame rate. A 1920 × 1080 clip at 24 fps produces 3840 × 2160 at 48 fps.
 
+[Choose a workflow](#choose-a-workflow) · [Install](#install)
+
+## Before and after
+
+### General upscale and motion
+
+**640 × 864 at 24 fps → 1280 × 1728 at 48 fps.** Compare the rider’s eyes at the start and the strands of hair and folds in his scrubs after landing. The full clip shows how the bed rails and wheels move through the flip.
+
+![Matched crops at 0.000 and 7.667 seconds, with the original on the left and SeedVR2 v2.3 on the right](media/seedvr2-v2.3-upscale.png)
+
+[Full side-by-side video](media/seedvr2-v2.3-upscale.mp4?raw=true) · 10.125 seconds · Silent MP4 · 8.3 MiB
+
+### Background faces
+
+**768 × 1344 at 24 fps → 1536 × 2688 at 48 fps.** Look at the white-haired spectator and the people beside him at 1.5 seconds, then the helmeted guard at 5.5 seconds. Face restoration can invent features in heavily blurred areas, so check expressions and likeness in motion.
+
+![Spectators in an arena and a helmeted guard, with the original crops on the left and the SeedVR2 results on the right](media/seedvr2-background-faces.png)
+
+[Opening spectators in motion](media/seedvr2-background-faces.mp4?raw=true) · 3 seconds · Silent MP4 · 1.0 MiB
+
+Both examples pair the same moments at the same display size. We resized the originals with Lanczos for comparison. In the videos, each 24 fps source frame appears twice alongside the 48 fps output.
+
 ## Choose a workflow
 
 | Workflow | Use it for | Starting settings |

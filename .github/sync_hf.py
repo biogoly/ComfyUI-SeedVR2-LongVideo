@@ -1,5 +1,6 @@
 """Publish the current Git tree to the existing Hugging Face model repository."""
 
+from hashlib import sha256
 import os
 from pathlib import Path
 import re
@@ -57,11 +58,16 @@ def card(readme, files, revision):
     def direct_link(match):
         name = unquote(match[1])
         if name not in files:
-            raise ValueError(f"Missing workflow referenced by README: {name}")
-        downloads[name] = f"{HUB}/resolve/main/{quote(name)}?download=true"
+            kind = "media" if name.startswith("media/") else "workflow"
+            raise ValueError(f"Missing {kind} referenced by README: {name}")
+        url = f"{HUB}/resolve/main/{quote(name)}"
+        if name.startswith("media/"):
+            return f"]({url})"
+        downloads[name] = f"{url}?download=true"
         return f"]({downloads[name]})"
 
     body = re.sub(r"\]\((?:\./)?(workflows/[^)\n]+\.json)\)", direct_link, body)
+    body = re.sub(r"\]\((?:\./)?(media/[^)\n?]+\.(?:png|mp4))(?:\?raw=true)?\)", direct_link, body)
     body = body.replace(f"git clone {GITHUB}.git", f"git clone {HUB}")
     # The first SeedVR2 + RIFE entry in the GitHub table is the recommended one.
     featured = next((name for name in downloads
@@ -89,7 +95,7 @@ def previous_tree(remote_card):
     return {}
 
 
-def operations(files, previous, remote, readme, remote_card):
+def operations(files, previous, remote, readme, remote_card, *, lfs_hashes=None):
     for name, oid in files.items():
         if name == "README.md":
             if readme == remote_card:
@@ -101,6 +107,10 @@ def operations(files, previous, remote, readme, remote_card):
             data = git("cat-file", "blob", oid)
             if data.startswith(b"version https://git-lfs.github.com/spec/v1"):
                 raise ValueError(f"Refusing to publish an unexpanded LFS pointer: {name}")
+            # The Hub may store a regular Git video as LFS. Its pointer has a
+            # different blob ID, so compare the content before uploading again.
+            if lfs_hashes and name in lfs_hashes and sha256(data).hexdigest() == lfs_hashes[name]:
+                continue
         yield CommitOperationAdd(path_in_repo=name, path_or_fileobj=data)
 
     # Never prune Hub-only additions or independently modified retired files.
@@ -118,8 +128,9 @@ def main():
     readme = card(git("cat-file", "blob", files["README.md"]).decode(), files, revision)
     info = api.model_info(REPO, files_metadata=True)
     remote = {entry.rfilename: entry.blob_id for entry in info.siblings}
+    lfs_hashes = {entry.rfilename: entry.lfs.sha256 for entry in info.siblings if entry.lfs}
     current = Path(api.hf_hub_download(REPO, "README.md", revision=info.sha)).read_text(encoding="utf-8")
-    updates = list(operations(files, previous_tree(current), remote, readme, current))
+    updates = list(operations(files, previous_tree(current), remote, readme, current, lfs_hashes=lfs_hashes))
     if not updates:
         print(f"Already synchronized at {revision}")
         return
