@@ -1,6 +1,6 @@
 """Preset selection is resolved before planning either GPU's SeedVR2 work."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .detail import DetailSettings
 
@@ -14,6 +14,8 @@ class Profile:
     detail: DetailSettings
     face_batch_size: int
     reference: bool
+    preserve_original_focus: bool = False
+    diagnostic_preview: bool = False
 
     @property
     def enhanced(self):
@@ -75,6 +77,33 @@ class SeedVR2QualityProfile:
         return (Profile(preset, details, face_batch_size, reference),)
 
 
+class SeedVR2FocusProfile(SeedVR2QualityProfile):
+    """Keep the v2.3 node's saved widget order and behavior intact."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        inputs = super().INPUT_TYPES()
+        inputs["required"].update({
+            "preserve_original_focus": ("BOOLEAN", {"default": True,
+                "tooltip": "Quality, Crowd and Maximum only. Reduce restoration on out-of-focus "
+                           "faces to keep the source's depth of field."}),
+            "diagnostic_preview": ("BOOLEAN", {"default": False,
+                "tooltip": "Quality, Crowd and Maximum with faces enabled. Show face diagnostics "
+                           "on the restoration node. The saved video stays free of preview marks."}),
+        })
+        return inputs
+
+    def configure(self, preset, experimental_reference, max_faces, face_batch_size, face_strength,
+                  max_face_size, motion_strength, temporal_strength, preserve_original_focus=True,
+                  diagnostic_preview=False):
+        profile, = super().configure(preset, experimental_reference, max_faces, face_batch_size,
+                                     face_strength, max_face_size, motion_strength, temporal_strength)
+        if not profile.enhanced or not face_strength:
+            return (profile,)
+        return (replace(profile, preserve_original_focus=preserve_original_focus,
+                        diagnostic_preview=diagnostic_preview),)
+
+
 class EnhancedPass:
     """Retain only per-stream tracking, motion and scene state across VHS requeues."""
     def __init__(self, profile):
@@ -86,6 +115,10 @@ class EnhancedPass:
         self.scene = SceneDetector()
         self.motion = TemporalDetail() if self.detail.motion_strength else None
         self.faces = CrowdFaces.create(profile) if self.detail.face_strength else None
+        self.preview = None
+        if self.faces and profile.diagnostic_preview:
+            from .preview import FocusPreview
+            self.preview = FocusPreview()
         print(f"[SeedVR2 Long Video] {profile.preset}, max faces {self.detail.max_faces}, "
               f"reference {'on' if profile.reference and self.faces else 'off'}.")
 
@@ -112,6 +145,8 @@ class EnhancedPass:
                 accepted, guided = self.faces.frame(original, rgb.numpy(), cut)
                 count += accepted
                 references += guided
+                if self.preview:
+                    self.preview.capture(original, self.faces.decisions, rgb.numpy())
             if rgb.data_ptr() != frame.data_ptr():
                 frame.copy_(rgb)
         print(f"[SeedVR2 Long Video] Refined {count} faces in {len(source)} frames, "

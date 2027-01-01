@@ -84,11 +84,22 @@ class _Track:
         self._clear_history()
 
     def _clear_history(self):
+        self.focus_gain = None
         self.run = 0
         self.gain = 0.
         self.previous = self.residual = self._crop = None
         self._guide = None
         self.used_reference = False
+
+    def block_reference(self):
+        self._guide = self._reference = None
+        self.used_reference = False
+
+    def suppress_detail(self):
+        """Keep tracking geometry through defocus, never prior texture."""
+        self.focus_gain = 0.
+        self.previous = self.residual = None
+        self.block_reference()
 
     def miss(self):
         self.missed += 1
@@ -97,11 +108,13 @@ class _Track:
         # Reacquisition can retain priority but never carries detail across a gap.
         self._reference = None
 
-    def observe(self, candidate, appearance, selected, use_reference):
-        box, crop, confidence, eligible = candidate
+    def update_velocity(self, box):
         if self.box is not None:
             self.velocity = tuple(.5 * v + .5 * (x - old) / (1 + self.missed)
                                   for v, x, old in zip(self.velocity, box, self.box))
+
+    def observe(self, candidate, appearance, selected, use_reference):
+        box, crop, confidence, eligible = candidate
         self.box, self.appearance, self.missed = box, appearance, 0
         self.since_selected = 0 if selected else self.since_selected + 1
         self.used_reference = False
@@ -166,7 +179,7 @@ class FaceTracker:
     def __init__(self):
         self.tracks = []
 
-    def update(self, candidates, limit, use_reference):
+    def update(self, candidates, limit, use_reference, assess=None):
         # Leave space for alternatives near the selection threshold and the
         # eight large reference candidates retained by the crowd detector.
         limit = min(_MAX_FACES, max(0, limit))
@@ -202,9 +215,26 @@ class FaceTracker:
             return score + bonus
 
         eligible = [i for i, index in enumerate(indices) if candidates[index][3]]
-        selected = sorted(eligible, key=priority, reverse=True)[:limit]
-        for i, track in enumerate(current):
-            track.observe(candidates[indices[i]], looks[i], i in selected, use_reference)
+        ranked = sorted(eligible, key=priority, reverse=True)
+        # Resolve focus after matching but before committing the limited slots.
+        # A skipped face keeps its position without blocking a clearer neighbor.
+        selected = []
+        ranked.extend(i for i, index in enumerate(indices) if not candidates[index][3])
+        for i in ranked:
+            index, track = indices[i], current[i]
+            candidate = candidates[index]
+            track.update_velocity(candidate[0])
+            available = candidate[3] and len(selected) < limit
+            usable, reference = True, use_reference
+            # A donor can be too large or below the selection cutoff. Check
+            # its focus as well, before observing or reusing any texture.
+            if assess is not None and (available or use_reference):
+                usable, reference = assess(index, track, available)
+            if available and usable:
+                selected.append(i)
+            track.observe(candidate, looks[i], available and usable, reference)
+            if not usable:
+                track.suppress_detail()
 
         # Retire contested tracks immediately so stale identities cannot resurface.
         result = [(indices[i], current[i]) for i in selected]

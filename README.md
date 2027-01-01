@@ -2,7 +2,17 @@
 
 Upscale video in overlapping batches, optionally increase the frame rate with native RIFE, and copy the original audio back to the finished file. The default SeedVR2 workflow doubles the width, height and frame rate. A 1920 × 1080 clip at 24 fps produces 3840 × 2160 at 48 fps.
 
-[Choose a workflow](#choose-a-workflow) · [Install](#install)
+[Get the v2.4 workflow](workflows/SeedVR2_LongVideo_RIFE_v2.4.json) · [Install](#install) · [Compare workflows](#choose-a-workflow)
+
+## Arena comparison
+
+**v2.4 keeps out-of-focus faces soft.** Look at the opening spectators at 1.5 seconds and the helmeted guard at 5.5 seconds. Both versions bring out their facial features. At 12 and 15 seconds, v2.3 adds sharp eyes and teeth to people in the blurred stands. With `preserve_original_focus` enabled, v2.4 skips those face edits and keeps the underlying upscale.
+
+[Watch the side-by-side comparison](media/seedvr2-v2.4-arena.mp4?raw=true) · 6.75 seconds · 48 fps · Silent MP4 · 10.6 MiB
+
+![Matching arena crops with v2.3 on the left and v2.4 on the right. The opening spectators and guard retain detail, while the lower stands and closing spectator stay soft in v2.4.](media/seedvr2-v2.4-arena.png)
+
+Both runs used the **Crowd** preset with experimental reference off and the same 15 uncompressed SeedVR2 windows. The comparison shows matching crops at 2× magnification from the 1536 × 2688 outputs. The small image at left marks each crop in the full frame.
 
 ## Before and after
 
@@ -22,12 +32,13 @@ Upscale video in overlapping batches, optionally increase the frame rate with na
 
 [Opening spectators in motion](media/seedvr2-background-faces.mp4?raw=true) · 3 seconds · Silent MP4 · 1.0 MiB
 
-Both examples pair the same moments at the same display size. We resized the originals with Lanczos for comparison. In the videos, each 24 fps source frame appears twice alongside the 48 fps output.
+These two original-to-upscale examples predate v2.4 focus protection. Both pair the same moments at the same display size. We resized the originals with Lanczos for comparison. In the videos, each 24 fps source frame appears twice alongside the 48 fps output.
 
 ## Choose a workflow
 
 | Workflow | Use it for | Starting settings |
 | --- | --- | --- |
+| [SeedVR2 + RIFE v2.4](workflows/SeedVR2_LongVideo_RIFE_v2.4.json) | Keep defocused spectators soft while refining faces with visible detail | Quality, focus protection on, preview off, MP4 at CRF 18, reference off, dual GPU off |
 | [SeedVR2 + RIFE v2.3](workflows/SeedVR2_LongVideo_RIFE_v2.3.json) | Tracking, crowds, moving textures and optional reference guidance | Quality, MP4 at CRF 18, reference off, dual GPU off |
 | [SeedVR2 + RIFE v2.2](workflows/SeedVR2_LongVideo_RIFE_v2.2.json) | Wide shots, zoom-outs and fast movement | Optional small-face and motion refinement enabled, dual GPU off |
 | [SeedVR2 + RIFE v2.1](workflows/SeedVR2_LongVideo_RIFE_v2.1.json) | Single GPU or optional parallel restoration on two GPUs | Same quality settings as v2.0, dual GPU off |
@@ -65,8 +76,8 @@ Place the weights under `ComfyUI/models/` and select the corresponding files in 
 | SeedVR2 | `diffusion_models/seedvr2_3b_int8_convrot.safetensors` |
 | SeedVR2 | `vae/seedvr2_ema_vae_fp16.safetensors` |
 | Interpolation | [frame_interpolation/rife_v4.26.safetensors](https://huggingface.co/Comfy-Org/Frame-Interpolation/resolve/main/frame_interpolation/rife_v4.26.safetensors) |
-| v2.2 and v2.3 small faces | [facedetection/face_detection_yunet_2023mar.onnx](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) |
-| v2.2 and v2.3 small faces | [facerestore_models/GFPGANv1.4.pth](https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth) |
+| v2.2 through v2.4 small faces | [facedetection/face_detection_yunet_2023mar.onnx](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) |
+| v2.2 through v2.4 small faces | [facerestore_models/GFPGANv1.4.pth](https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.4.pth) |
 
 For H3, the included preset selects these files. Use the matching dropdowns if your filenames or LoRA subfolders differ.
 
@@ -78,9 +89,28 @@ For H3, the included preset selects these files. Use the matching dropdowns if y
 
 Restart ComfyUI, refresh the browser, then open one of the workflow JSON files. Choose a video from `ComfyUI/input/` or use **choose video to upload**. Queue once and let VHS schedule the batches. Look for the finished video under `ComfyUI/output/video/`. A short representative clip is the best way to choose settings before a long render.
 
-## Choose a v2.3 preset
+## Preserve focus in v2.4
 
-Open **Quality preset and face controls** and choose a starting point. The supplied workflow connects this one profile to both the restoration and frame rate nodes. Leave the older `detail_refiner` socket empty when using a profile.
+Load **SeedVR2 + RIFE v2.4** and open **Quality, face detail and focus**. Start with **Crowd** for scenes with many people. Keep `preserve_original_focus` on for a shallow depth of field or a moving camera. The controls work with Quality, Crowd and Maximum when face refinement is enabled. They use the existing face models.
+
+The workflow checks fine detail in each source face and the area around it. It also checks for blur along the face's direction of travel. It can skip a very soft face before GFPGAN runs. After blending a candidate, it checks whether the extra detail makes the face stand out from its surroundings. It can reduce or undo that face edit while retaining the underlying SeedVR2 and motion result.
+
+The strength follows the face across batch boundaries and recovers gradually as detail returns. A second check on low-confidence detections helps reject patterns on clothing and scenery. Candidates skipped during these checks leave room for clearer faces. Uncertain focus blocks earlier reference detail even with `experimental_reference` enabled. Losing a match or detecting a scene cut resets the focus history.
+
+Turn on `diagnostic_preview` to see a sample frame for each batch on the restoration node. The node keeps up to eight temporary preview images per run. Only these thumbnails carry marks.
+
+| Marker | What happened |
+| --- | --- |
+| Green **F** | Full or nearly full blend after the usual face strength, size and confidence limits |
+| Amber **P** | Partial blend, including the gradual start of a new track |
+| Red **S** | Focus or detection checks skipped the edit |
+| Blue **N** | The tracker left this candidate outside the face limit |
+
+The preview labels eligible candidates. Faces the detector missed, rejected alignments and faces above the size cap may have no box. The filter estimates focus from visible texture. It can mistake low contrast for blur or treat compression noise as detail. Check a moving excerpt at normal playback speed. For a direct comparison with v2.3, turn off `preserve_original_focus` and keep the rest of the settings fixed. Older workflows keep their existing behavior.
+
+## Choose a v2.3 or v2.4 preset
+
+Use **Quality, face detail and focus** in v2.4 or **Quality preset and face controls** in v2.3. The supplied workflows connect one profile to both the restoration and frame rate nodes. Leave the older `detail_refiner` socket empty when using a profile.
 
 | Preset | What runs | Automatic face limit |
 | --- | --- | ---: |
@@ -110,7 +140,7 @@ The **Fine detail · faces and motion** node runs after the overlapping windows 
 
 Motion refinement needs OpenCV with DIS optical flow. Face restoration also needs OpenCV's YuNet detector, Spandrel with GFPGAN support and both small-face weights listed above. Missing weights skip the face pass with a console message. Motion refinement can run independently. Both passes run in playback order on the primary process, including when two GPUs restore the SeedVR2 windows.
 
-## Use two GPUs in v2.1 through v2.3
+## Use two GPUs in v2.1 through v2.4
 
 1. Make both NVIDIA GPUs visible to ComfyUI. On Windows with ComfyUI 0.46.0, use the launcher option `--cuda-device all`. Each card needs enough VRAM for an independent copy of the model and one window. The cards must have matching CUDA compute capability.
 2. Open a SeedVR2 workflow from v2.1 onward and turn on **dual_gpu** in **Choose one or two GPUs**. Leave the native Load Diffusion Model and Load VAE nodes connected directly, with `weight_dtype` set to `default`. The switch starts off. Existing workflows keep their original behavior.
@@ -153,7 +183,7 @@ The helper retains overlap frames and one interpolation endpoint. ComfyUI, the V
 
 ## Output and audio
 
-**v2.3 defaults to MP4 with H.264, 8-bit `yuv420p` and CRF 18** across all five presets. Adjust CRF in **Video quality and encoding**. Try 20 for a smaller upload or 16 for more detail. File size varies with motion, texture, resolution and frame rate. For the previous export settings, choose CRF 12 and `yuv420p10le`, then set **container** to `mkv` in **Restore original audio**. Older workflow files keep their saved settings.
+**v2.3 and v2.4 default to MP4 with H.264, 8-bit `yuv420p` and CRF 18** across all five presets. Adjust CRF in **Video quality and encoding**. Try 20 for a smaller upload or 16 for more detail. File size varies with motion, texture, resolution and frame rate. For the previous export settings, choose CRF 12 and `yuv420p10le`, then set **container** to `mkv` in **Restore original audio**. Older workflow files keep their saved settings.
 
 VHS encodes the video once. FFmpeg copies the video through the final audio remux. MP4 uses fast start and retries with AAC at 320 kb/s if copying the source audio fails. For a site that requires AAC, choose `aac_320k` explicitly if the source audio uses another codec. For an editing master, select ProRes in Video Combine and set **container** to `same` for MOV. Temporary cleanup applies only to VHS files in ComfyUI's temp directory. The remux node reports the finished file to history.
 

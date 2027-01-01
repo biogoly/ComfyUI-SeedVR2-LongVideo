@@ -14,7 +14,7 @@ from .interpolation import SeedVR2StreamFPS
 from .restore import SeedVR2LongVideoRestore
 from .parallel import SeedVR2GPUPlan, SeedVR2WindowRestore
 from .detail import SeedVR2DetailRefiner
-from .quality import SeedVR2QualityProfile
+from .quality import SeedVR2FocusProfile, SeedVR2QualityProfile
 
 VIDEO_EXTENSIONS = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".mpg", ".mpeg"}
 
@@ -430,6 +430,7 @@ class SeedVR2RemuxOriginalAudio:
 
 
 NODE_CLASS_MAPPINGS = {
+    "SeedVR2FocusProfile": SeedVR2FocusProfile,
     "SeedVR2QualityProfile": SeedVR2QualityProfile,
     "SeedVR2DetailRefiner": SeedVR2DetailRefiner,
     "SeedVR2GPUPlan": SeedVR2GPUPlan,
@@ -444,6 +445,7 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
+    "SeedVR2FocusProfile": "Long Video · Quality and Focus",
     "SeedVR2QualityProfile": "Long Video · Quality Presets",
     "SeedVR2DetailRefiner": "Long Video · Face and Motion Detail",
     "SeedVR2GPUPlan": "Long Video · GPU Mode",

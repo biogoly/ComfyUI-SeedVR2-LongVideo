@@ -1,4 +1,4 @@
-"""Multi-scale YuNet detection and bounded GFPGAN batches for v2.3 presets."""
+"""Multi-scale YuNet detection and bounded GFPGAN batches for enhanced presets."""
 
 import math
 
@@ -7,6 +7,7 @@ import numpy as np
 import torch
 
 from .detail import FaceDetail, _blend, _candidate, _model_file
+from .focus import FocusGuard
 from .tracking import FaceTracker
 
 
@@ -97,6 +98,19 @@ def _adaptive(crop, width, limit):
     return float(1 - .6 * clarity * size)
 
 
+def _confirmed(detector, crop):
+    """Check a weak detection again at a consistent scale and orientation."""
+    small = cv2.resize(crop, (128, 128), interpolation=cv2.INTER_AREA)
+    detector.setInputSize((128, 128))
+    rows = detector.detect(cv2.cvtColor(np.rint(small * 255).astype(np.uint8),
+                                      cv2.COLOR_RGB2BGR))[1]
+    if rows is None:
+        return False
+    # A neighboring face at the edge of the crop cannot confirm this one.
+    return any(w >= 38 and abs(x + w/2 - 64) < 19 and abs(y + h/2 - 64) < 23
+               for x, y, w, h in rows[:, :4])
+
+
 def _combine(crop, restored, track, temporal):
     # Suppress broad changes in exposure and skin tone. Do not accumulate
     # previous corrections or guide future frames from synthetic detail.
@@ -126,6 +140,7 @@ class CrowdFaces:
         self.model = model
         self.batch_size = profile.face_batch_size
         self.tracker = FaceTracker()
+        self.decisions = []
 
     def _batches(self, jobs, check):
         """Retry OOMs only, without repeating track updates or dropping faces."""
@@ -154,13 +169,44 @@ class CrowdFaces:
         settings = self.profile.detail
         rows = _detect(self.model.detector, source, self.profile.tiled, check)
         candidates, transforms = _candidates(rows, source, settings, self.profile.reference)
-        selected = self.tracker.update(candidates, settings.max_faces, self.profile.reference)
+        self.decisions = []
+        guards = {}
+        skipped = set()
+
+        def assess(index, track, available):
+            check()
+            box, crop, confidence, _ = candidates[index]
+            guard = FocusGuard(source, box, track)
+            # Repeated patterns can resemble faces to the whole-frame detector.
+            # Fade uncertain, unconfirmed hits before spending a restoration slot.
+            if guard.support > .075 and confidence < .75 and not _confirmed(self.model.detector, crop):
+                guard.support *= max(0., (confidence - .60) / .15)
+            reference = self.profile.reference and guard.allow_reference()
+            if not available:
+                return True, reference
+            if guard.support <= .075:
+                skipped.add(index)
+                if self.profile.diagnostic_preview:
+                    self.decisions.append((box, "skip"))
+                return False, False
+            if guard.support < .35 or (self.profile.reference and not reference):
+                track.residual = None
+            guards[index] = guard
+            return True, reference
+
+        selected = self.tracker.update(candidates, settings.max_faces, self.profile.reference,
+                                       assess if self.profile.preserve_original_focus else None)
         crowded = sum(int(c[3]) for c in candidates) > settings.max_faces
+        if self.profile.diagnostic_preview:
+            chosen = {i for i, _ in selected} | skipped
+            self.decisions.extend((box, "limit") for i, (box, _, _, eligible) in enumerate(candidates)
+                                  if eligible and i not in chosen)
         jobs = []
         for index, track in selected:
             check()
             crop = candidates[index][1]
             jobs.append((index, track, track.guide(crop) if self.profile.reference else crop))
+        applied = 0
         for (index, track, _), restored in self._batches(jobs, check):
             box, crop, confidence, _ = candidates[index]
             target = _combine(crop, restored, track, settings.temporal_strength)
@@ -168,5 +214,13 @@ class CrowdFaces:
             # competitive slots, avoiding flicker if a solo track is reacquired.
             weight = settings.face_strength * confidence * (track.gain if crowded else 1.)
             weight *= _adaptive(crop, box[2], settings.max_face_size)
+            guard = guards.get(index)
+            if guard is not None:
+                patch = guard.region(output)
+                before = patch.copy()
             _blend(output, source.shape, box, transforms[index], target, weight)
-        return len(jobs), sum(int(track.used_reference) for _, track, _ in jobs)
+            gain = guard.finish(patch, before) if guard is not None else 1.
+            applied += int(gain > 0)
+            if self.profile.diagnostic_preview:
+                self.decisions.append((box, "full" if gain >= .95 else "partial" if gain else "skip"))
+        return applied, sum(int(track.used_reference) for _, track, _ in jobs)

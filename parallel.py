@@ -179,7 +179,13 @@ class SeedVR2WindowRestore:
                 del restored
 
             result = outputs[0] if len(outputs) == 1 else torch.cat(outputs)
+            # Flush once per VHS batch, after both windows have been joined.
+            # The overlay goes to the node UI only. RIFE receives clean frames.
+            preview = getattr(refiners.get(key), "preview", None)
+            entries = preview.flush() if preview is not None else []
             complete = True
+            if entries:
+                return {"ui": {"images": entries}, "result": (result,)}
             return (result,)
         finally:
             if final or not complete:

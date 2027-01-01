@@ -1,5 +1,13 @@
 # Changelog
 
+## v2.4
+
+- Added a separate workflow with focus protection on by default in Quality, Crowd and Maximum. Existing workflows retain their saved behavior.
+- Added checks for source detail, nearby texture and directional motion blur. The workflow reduces the final blend if a face would look disproportionately sharp.
+- Added a second check for uncertain detections on aligned crops. Clearer faces can use the slots freed by early skips.
+- Made face detail return gradually as focus improves. The tracker discards stale texture through defocus and blocks experimental reference guidance on uncertain frames.
+- Added an optional thumbnail preview with full, partial, skipped and unselected face markers. The saved video stays clean.
+
 ## v2.3
 
 - Changed the v2.3 upload defaults to MP4 with 8-bit H.264 (`yuv420p`) at CRF 18. New audio remux nodes default to MP4. MP4 files use fast start, with no second video encode. Previously saved MKV workflows still work.
